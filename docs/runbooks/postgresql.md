@@ -8,7 +8,7 @@ Bastion 인스턴스(`10.20.0.45`)에 PostgreSQL을 설치하고 역할, 서비�
 
 ## 적용 구성
 
-2026-11-19에 호스트에서 확인한 값이다.
+2026-11-19에 호스트에서 확인한 값이다. 자동 보안 업데이트는 2026-12-02에 바꿨다.
 
 | 항목 | 값 |
 |---|---|
@@ -24,6 +24,7 @@ Bastion 인스턴스(`10.20.0.45`)에 PostgreSQL을 설치하고 역할, 서비�
 | 모니터링 역할 | `square_datadog` (`pg_monitor`, superuser 아님) |
 | 백업 | Block Volume 백업 정책 `squarek8s-postgres-backup` (매일 03:00 KST 증분 7일, 일요일 백업 4주 보존) |
 | 원격 관리자 역할 | `square_admin` (superuser, 비밀번호는 로컬 macOS 키체인 `squarek8s-postgresql`) |
+| 자동 보안 업데이트 | `unattended-upgrades`, 매주 월요일 04:00 KST (`apt-daily-upgrade.timer` drop-in) |
 
 ## 사전 조건
 
@@ -183,6 +184,25 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now disable-thp.service
 sudo reboot
 ```
+
+`unattended-upgrades`가 PostgreSQL이 쓰는 라이브러리(`libsasl2`, `libicu74`, Kerberos 등)를 올리면 `needrestart`가 PostgreSQL을 재시작하고, `postgresql-16` 패키지 업데이트는 패키지 스크립트가 직접 재시작한다. Ubuntu 기본값은 매일 15:00~16:00 KST라 사용 중에 DB 연결이 끊기므로, 패치를 주 1회 백업(03:00 KST)이 끝난 새벽에 몰아서 적용한다.
+
+`/etc/systemd/system/apt-daily-upgrade.timer.d/override.conf`:
+
+```ini
+[Timer]
+OnCalendar=
+OnCalendar=Mon *-*-* 04:00 Asia/Seoul
+RandomizedDelaySec=0
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl restart apt-daily-upgrade.timer
+systemctl list-timers apt-daily-upgrade.timer
+```
+
+커널 패치는 자동으로 재부팅하지 않는다. `/var/run/reboot-required`가 있으면 재부팅 시점을 따로 정한다.
 
 ### 5. 네트워크 제한
 
@@ -362,6 +382,7 @@ systemctl is-active postgresql
 pg_isready -h 127.0.0.1 -p 5432
 findmnt /var/lib/postgresql
 cat /sys/kernel/mm/transparent_hugepage/enabled
+systemctl list-timers apt-daily-upgrade.timer
 free -h
 sudo -u postgres psql -Atqc "SHOW shared_buffers; SHOW effective_cache_size; SHOW password_encryption;"
 ```
@@ -382,7 +403,7 @@ PGPASSWORD=$(security find-generic-password -a square_admin -s squarek8s-postgre
   psql "host=10.20.0.45 dbname=square_notification user=square_admin sslmode=require" -c 'SELECT 1'
 ```
 
-정상 기준은 PostgreSQL `active`, `pg_isready` accepting connections, THP `[never]`, Tailscale 경유 접속 성공, ArgoCD 전체 `Synced/Healthy`, notification-backend 파드 Ready, 호스트의 `sudo datadog-agent status`에서 postgres 체크 `[OK]`다.
+정상 기준은 PostgreSQL `active`, `pg_isready` accepting connections, THP `[never]`, `apt-daily-upgrade.timer` 다음 실행이 일요일 19:00 UTC(월요일 04:00 KST), Tailscale 경유 접속 성공, ArgoCD 전체 `Synced/Healthy`, notification-backend 파드 Ready, 호스트의 `sudo datadog-agent status`에서 postgres 체크 `[OK]`다.
 
 ## 롤백
 
