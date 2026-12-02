@@ -3,7 +3,7 @@ healthCheck:
   readiness: /readyz
 image:
   name: ghcr.io/square-kr/notification-backend
-  version: "3264927f"
+  version: "7fbf9afc"
 resources:
   cpu: "50m"
   memory: "256Mi"
