@@ -6,7 +6,7 @@ healthCheck:
   timeoutSeconds: 3
 image:
   name: ghcr.io/square-kr/potato-diary
-  version: "b372eb35"
+  version: "1375d716"
 resources:
   cpu: "100m"
   # 사진 변환 최악 입력을 서비스 저장소에서 잰 값에 맞췄다. 운영 수치를 보고 줄인다.
