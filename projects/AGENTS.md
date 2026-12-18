@@ -10,6 +10,7 @@
 |---|---|---|---|---|
 | `notification-backend` | `dev` | `dev` | 없음 (클러스터 내부 `notification-backend.dev.svc.cluster.local`) | |
 | `honami` | `prod` | `prod` | `mllm.kr` | replicas 1 고정 |
+| `potato-diary` | `prod` | `prod` | `potato-api-prod.sqr.kr` | 메모리 1Gi, replicas 2. 전환 중 4Gi 요청 |
 
 ## FILES
 

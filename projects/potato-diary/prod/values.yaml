@@ -1,0 +1,41 @@
+# 워커가 2대라 노드 하나가 내려가도 이어지게 2로 둔다. 요청 제한과 예약 작업의 상태는 DB에 있다.
+replicas: 2
+healthCheck:
+  liveness: /healthz
+  readiness: /readyz
+  timeoutSeconds: 3
+image:
+  name: ghcr.io/square-kr/potato-diary
+  version: "b372eb35"
+resources:
+  cpu: "100m"
+  # 사진 변환 최악 입력을 서비스 저장소에서 잰 값에 맞췄다. 운영 수치를 보고 줄인다.
+  memory: "1Gi"
+env:
+  # chart는 LISTEN_PORT만 넣고 서버는 PORT를 읽는다. 빠지면 8787에서 떠서 상태 확인이 실패한다.
+  - name: PORT
+    value: "3000"
+  - name: BETTER_AUTH_URL
+    value: https://potato-api-prod.sqr.kr
+  - name: GOOGLE_WEB_CLIENT_ID
+    value: 758208968172-ia18iuq7r0ilo3mgdqs5ue87nnseu7g4.apps.googleusercontent.com
+  - name: GOOGLE_IOS_CLIENT_ID
+    value: 758208968172-8q68eo2oh2j2v6b7hklu35qb6rgophik.apps.googleusercontent.com
+  - name: APPLE_BUNDLE_ID
+    value: com.example.tradeDiary
+  - name: APPLE_TEAM_ID
+    value: D4LL5QF543
+  - name: APPLE_KEY_ID
+    value: FNG4W93MQ9
+  - name: CDN_URL
+    value: https://storage.sqr.kr/diary-prod-01
+  - name: R2_ACCOUNT_ID
+    value: 6060d7ddc2814047fdfbbe183ca624c8
+  - name: R2_BUCKET
+    value: diary-prod-01
+  - name: R2_KEY_PREFIX
+    value: diary-prod-01
+secrets:
+  - potato-diary
+imagePullSecrets:
+  - ghcr-pull-secret
