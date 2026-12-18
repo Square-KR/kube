@@ -15,6 +15,9 @@ env:
   # chart는 LISTEN_PORT만 넣고 서버는 PORT를 읽는다. 빠지면 8787에서 떠서 상태 확인이 실패한다.
   - name: PORT
     value: "3000"
+  # DB는 hostssl 접속만 받고 인증서가 자체 서명이다. 암호화는 하고 인증서 검증은 하지 않는다.
+  - name: PGSSLMODE
+    value: no-verify
   - name: BETTER_AUTH_URL
     value: https://potato-api-prod.sqr.kr
   - name: GOOGLE_WEB_CLIENT_ID
