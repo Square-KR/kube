@@ -10,7 +10,7 @@ spec:
       envoyDeployment:
         replicas: 2
         pod:
-          # externalTrafficPolicy가 Local이라 프록시가 없는 노드는 LB 헬스체크에서 빠진다. 노드마다 하나씩 둔다.
+          # envoyService.externalTrafficPolicy가 Local이라 프록시가 없는 노드는 LB 헬스체크에서 빠진다. 노드마다 하나씩 둔다.
           topologySpreadConstraints:
             - maxSkew: 1
               topologyKey: kubernetes.io/hostname
@@ -24,6 +24,7 @@ spec:
       envoyPDB:
         minAvailable: 1
       envoyService:
+        externalTrafficPolicy: Local
         annotations:
           oci.oraclecloud.com/oci-network-security-groups: ocid1.networksecuritygroup.oc1.ap-seoul-1.aaaaaaaa5db57tpu7fkxjxs3svo4vjtkkix6oithqp5nqna47usnqc4eqx3q
           oci.oraclecloud.com/security-rule-management-mode: "None"
