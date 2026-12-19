@@ -15,7 +15,10 @@ for values_file in projects/*/*/values.yaml; do
   service="$(cut -d/ -f2 <<<"$values_file")"
   env="$(cut -d/ -f3 <<<"$values_file")"
   echo "Rendering ${values_file}"
-  helm template "$service" charts/app -n "$env" -f "$values_file" | kubeconform "${kubeconform_args[@]}" -
+  values_args=()
+  [[ -f "projects/${service}/values.yaml" ]] && values_args+=(-f "projects/${service}/values.yaml")
+  values_args+=(-f "$values_file")
+  helm template "$service" charts/app -n "$env" "${values_args[@]}" | kubeconform "${kubeconform_args[@]}" -
 done
 
 find root.yaml system networking observability projects -name '*.yaml' ! -name values.yaml -print0 |

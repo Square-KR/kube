@@ -19,7 +19,7 @@ spec:
     path: observability
     directory:
       recurse: true
-      include: "**/{application,applicationset}.yaml"
+      include: "{application.yaml,applicationset.yaml,**/application.yaml,**/applicationset.yaml}"
 
   destination:
     server: https://kubernetes.default.svc
