@@ -10,7 +10,7 @@
 
 - `KUBECONFIG=~/.kube/oke-squarek8s`로 클러스터에 접속할 수 있다.
 - AWS SSM 파라미터를 지울 권한이 있다.
-- 서비스 DB를 지우면 [PostgreSQL 런북](postgresql.md)의 관리자 접속이 필요하다.
+- 서비스 DB를 지우면 [PostgreSQL 런북](postgresql-install.md)의 관리자 접속이 필요하다.
 
 ## 절차
 
@@ -59,4 +59,4 @@ kubectl -n {env} get rollout,service,externalsecret,httproute -l app.kubernetes.
 ## 관련 문서
 
 - [서비스 배포 규칙](../../projects/AGENTS.md)
-- [PostgreSQL 런북](postgresql.md)
+- [PostgreSQL 런북](postgresql-service-db.md)

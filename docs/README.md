@@ -4,9 +4,14 @@
 
 | 문서 | 모드 | 내용 |
 |---|---|---|
-| [README](../README.md) | reference와 how-to | 현재 구성, 새 클러스터 구축 절차, 운영 접속 방법 |
+| [README](../README.md) | reference | 현재 구성, PostgreSQL 적용 구성, 운영 접속 방법 |
 | [AGENTS.md](../AGENTS.md) | reference | 검사로 막을 수 없는 규칙, 운영 가드레일, Git 밖 작업이 따르는 변경 |
-| [PostgreSQL 런북](runbooks/postgresql.md) | how-to | PostgreSQL 설치, 튜닝, 역할, 서비스 DB 추가, Tailscale, Datadog 호스트 Agent, 백업과 복원 |
+| [백업과 복구](backup-and-recovery.md) | explanation | Terraform과 수동 구성의 경계, PostgreSQL 백업 정책, 패치 시간대, 워커 로그 보존 |
+| [새 클러스터 구축 런북](runbooks/new-cluster.md) | how-to | OCI 인프라 생성부터 GitOps 부트스트랩과 DNS 변경까지 |
+| [서비스 시크릿 등록 런북](runbooks/service-secrets.md) | how-to | `.env`를 SSM SecureString으로 올리기 |
+| [PostgreSQL 설치 런북](runbooks/postgresql-install.md) | how-to | PostgreSQL 설치, 튜닝, 관리자 역할, Datadog DBM 역할, Tailscale, Datadog 호스트 Agent |
+| [서비스 DB 추가 런북](runbooks/postgresql-service-db.md) | how-to | 서비스 역할과 DB 생성, SSM, Datadog 설정 |
+| [PostgreSQL 백업과 복원 런북](runbooks/postgresql-backup.md) | how-to | 백업 내용 검증, 논리 백업, 운영 볼륨 복원 |
 | [OKE 업그레이드 런북](runbooks/oke-upgrade.md) | how-to | OKE 제어 플레인과 워커 업그레이드 |
 | [서비스 제거 런북](runbooks/remove-service.md) | how-to | 서비스 환경 하나와 남은 리소스, 외부 자원 삭제 |
 | [backlog](backlog.md) | reference | 남은 일 |
@@ -74,7 +79,7 @@
 ### 공통
 
 - 템플릿의 절 순서를 지킨다. 해당하지 않는 절은 지운다. 기록의 요약, 조치, 검증 절은 지우지 않는다.
-- 버전, 사양, 주소 같은 현재 값은 README "현재 구성"과 PostgreSQL 런북 "적용 구성" 두 곳에만 쓴다. 다른 문서는 두 곳을 링크한다.
+- 버전, 사양, 주소 같은 현재 값은 README "현재 구성"에만 쓴다. 다른 문서는 이곳을 링크한다.
 - 비밀번호, 토큰, 개인 키 값은 쓰지 않는다. 저장 위치나 조회 명령만 쓴다.
 
 ### 커밋과 PR
