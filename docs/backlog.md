@@ -17,4 +17,3 @@
 | 낮음 | GitHub Actions 고정 | action을 태그로 참조한다. 커밋 SHA로 고정한다 | [2026-11-19 기록](incidents/2026-11-19-gitops-drift-and-node-cpu.md) |
 | 낮음 | OCI 네트워크 구성 | 11-19 점검에서 권장 사항과 다르다고 표시한 OCI 네트워크 구성을 항목별로 다시 검토한다 | [2026-11-19 기록](incidents/2026-11-19-gitops-drift-and-node-cpu.md) |
 | 낮음 | AppProject 분리 | 모든 Application이 `default` AppProject를 쓴다 | [2026-11-19 기록](incidents/2026-11-19-gitops-drift-and-node-cpu.md) |
-| 낮음 | ApplicationSet 통합 검토 | 서비스별 ApplicationSet 3개가 거의 같다. 템플릿의 `resources-finalizer` 때문에 교체 중 prod 리소스가 삭제될 수 있으므로 finalizer 제거 절차부터 설계한다 | [정리 기록](incidents/2026-11-19-repo-and-cluster-cleanup.md) |

@@ -101,6 +101,7 @@ Square-KR의 OCI 기반 Kubernetes GitOps 저장소다. Terraform으로 OCI OKE,
 - Datadog node Agent는 `spc_t` SELinux 타입으로 실행한다. 빼면 워커의 setroubleshootd가 거부 기록을 분석하느라 1 vCPU를 대부분 쓴다.
 - `terraform/worker-init.sh`의 OKE 초기화 부분을 유지한다. 빼면 새 노드가 클러스터에 조인하지 못한다.
 - ApplicationSet의 `ignoreDifferences`와 `RespectIgnoreDifferences=true`를 유지한다.
+- `projects/applicationset.yaml`의 `preserveResourcesOnDeletion: true`를 유지하고 template에 `resources-finalizer`를 넣지 않는다. 모든 서비스를 한 ApplicationSet이 소유하므로, 빼면 generator 결과가 비거나 ApplicationSet이 지워질 때 모든 서비스 리소스가 삭제된다.
 
 ## 코드 작성 규칙
 
