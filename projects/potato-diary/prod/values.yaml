@@ -5,7 +5,6 @@ image:
 resources:
   # 서버는 사진을 변환하지 않고 헤더만 읽는다. 2026-12-19 운영 파드의 최고 사용량은 215Mi였다.
   memory: "512Mi"
-# 로그인 클라이언트 ID, Apple 팀과 키 ID, R2 계정과 버킷, CDN 주소는 SSM `/prod/potato-diary/`에서 온다.
 env:
   # DB는 hostssl 접속만 받고 인증서가 자체 서명이다. 암호화는 하고 인증서 검증은 하지 않는다.
   - name: PGSSLMODE
