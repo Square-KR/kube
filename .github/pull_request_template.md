@@ -1,56 +1,36 @@
 <!--
-제목은 커밋 규칙과 같은 `type: 영어 소문자 요약`으로 쓴다. squash merge 커밋 제목이 된다.
-type: feat, fix, refactor, chore, docs, ci
-해당하지 않는 절과 항목은 지운다.
-본문은 존댓말로, 결론부터 짧은 문장으로 쓴다.
+제목은 `type(scope): subject` 형식으로 씁니다. 예시는 `fix(networking): pin envoy traffic policy`입니다.
+type은 feat, fix, refactor, chore, docs, ci 중 하나입니다. scope는 바꾼 최상위 디렉터리이고, 여러 디렉터리를 바꾸면 생략합니다.
+제목은 squash merge 커밋 제목이 됩니다.
+본문은 리뷰어가 1분 안에 읽는 요약입니다. 한국어 존댓말로 40줄 이내로 쓰고, 해당하지 않는 절은 지웁니다.
+로그, 실행 기록, 긴 표는 PR 댓글에 두고 본문에서 링크합니다. 작성 규칙은 docs/README.md를 따릅니다.
 -->
 
-## 📌 배경
+## Why
 
-<!-- 왜 바꾸는지 쓴다. 로그·지표·장애 기록이 근거면 수치와 링크를 함께 쓴다. -->
+<!-- 왜 바꾸는지 결론부터 씁니다. 근거가 로그, 지표, 기록이면 수치와 기간과 링크를 함께 씁니다. -->
 
-## ✅ 변경 사항
+## What changed
 
-<!-- 파일별로 무엇을 왜 바꿨는지 쓴다. -->
+<!-- 바뀐 동작을 파일 경로나 리소스 이름과 함께 씁니다. 함께 고친 README "현재 구성", 런북, 기록, backlog도 씁니다. -->
 
-- `경로`:
+## Scope
 
-## 🚀 적용 방식
+<!-- 이 PR이 다루지 않는 것과 뒤따르는 PR을 씁니다. -->
 
-<!-- GitOps 밖에서 따로 적용해야 하는 변경이 있는지 표시한다. -->
+## Tradeoffs
 
-- [ ] ArgoCD 자동 sync만으로 반영된다
-- [ ] Terraform apply: 머지 전 완료 / 머지 후 필요
-- [ ] ArgoCD 설정 `helmfile apply` 필요
-- [ ] CRD 수동 적용 필요 (Envoy Gateway 등)
-- [ ] 호스트·OCI 콘솔·CLI 수동 작업 필요
-- [ ] 문서만 바뀐다
+<!-- 리뷰어가 물어볼 만한 대안 중 고르지 않은 것과 그 이유만 씁니다. -->
 
-## 🔍 확인
-
-<!-- 실행한 것만 체크하고, plan·diff 결과는 요약을 남긴다. -->
-
-- [ ] `scripts/validate-manifests.sh`
-- [ ] 클러스터 server-side dry-run
-- [ ] `terraform fmt`, `terraform plan`:
-- [ ] `helmfile diff`:
-- [ ] `shellcheck -S warning`
-
-## ⚠️ 위험과 롤백
+## Blast Radius
 
 <!--
-AGENTS.md "불변 조건"에 닿는지, 재시작되는 컴포넌트와 예상 중단 시간, 되돌리는 방법을 쓴다.
-Terraform은 replace·destroy가 있으면 대상과 이유를 쓴다.
+ArgoCD sync만으로 반영되는지 씁니다. 아니면 머지 전후에 GitOps 밖에서 할 일을 씁니다. Terraform apply, ArgoCD helmfile apply, CRD 수동 적용, 호스트나 OCI 콘솔 작업이 해당합니다.
+AGENTS.md "불변 조건"에 닿는지, 다시 시작되는 컴포넌트와 예상 중단 시간을 씁니다. Terraform이 replace나 destroy를 하면 대상과 이유를 씁니다.
+되돌리는 방법을 씁니다. 되돌릴 수 없으면 그 사실을 씁니다.
+머지 후 확인할 로그나 지표를 씁니다.
 -->
 
-## 📋 머지 후 할 일
+## Verification
 
-<!-- 머지 후 직접 적용할 것과 확인할 로그·지표를 쓴다. 없으면 지운다. -->
-
-## 📝 문서
-
-- [ ] README "현재 구성"
-- [ ] AGENTS.md "함께 바꿀 것", "불변 조건"
-- [ ] 런북
-- [ ] 기록 `docs/incidents/YYYY-MM-DD-{주제}.md`
-- [ ] backlog 추가·삭제
+<!-- 실제로 실행한 명령과 결과만 씁니다. 실행하지 않은 검사는 쓰지 않습니다. -->
