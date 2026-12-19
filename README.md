@@ -19,7 +19,7 @@ OCI OKE와 ArgoCD App-of-Apps로 운영하는 Kubernetes GitOps 저장소다. �
 | 모니터링 | Datadog `us5.datadoghq.com`. 클러스터 Agent(APM, 컨테이너 로그, OTEL)와 DB 호스트 Agent(호스트 지표, PostgreSQL DBM) |
 | 원격 DB 관리 | Tailscale subnet router `10.20.0.0/16` |
 | Terraform state | OCI Object Storage 원격 backend |
-| 서비스 | `notification-backend`(dev), `honami`(prod). 목록은 [projects/AGENTS.md](projects/AGENTS.md) |
+| 서비스 | `projects/*/*/values.yaml` 파일마다 Application `{service}-{env}`가 하나씩 있다 |
 
 ## 새 클러스터 구축
 

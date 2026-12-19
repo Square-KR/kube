@@ -20,6 +20,7 @@ helm.sh/chart: {{ include "app.chart" . }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end }}
 
+{{- /* 바꾸면 기존 ReplicaSet, Service 셀렉터와 어긋나 모든 서비스를 다시 배포해야 한다. */ -}}
 {{- define "app.selectorLabels" -}}
 app: {{ include "app.fullname" . }}
 app.kubernetes.io/name: {{ include "app.name" . }}

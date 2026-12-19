@@ -1,3 +1,4 @@
+{{- /* chart가 넣는 이름을 values에서 다시 넣으면 ServerSideApply가 중복 키로 sync를 거부한다. */ -}}
 {{- range .Values.env }}
 {{- if has .name (list "LISTEN_PORT" "PORT" "HOST_IP" "OTEL_EXPORTER_OTLP_ENDPOINT") }}
 {{- fail (printf "env %s is set by the chart" .name) }}

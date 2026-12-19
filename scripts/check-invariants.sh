@@ -43,6 +43,9 @@ done
 for f in "${argo_files[@]}"; do
   [[ "$f" =~ ^(root\.yaml|[^/]+/_application\.yaml|(.*/)?application\.yaml|(.*/)?applicationset\.yaml)$ ]] ||
     fail "$f" "Application(Set) files must be named root.yaml, <domain>/_application.yaml, application.yaml or applicationset.yaml"
+  if [[ "$f" != root.yaml && ! -f "${f%%/*}/_application.yaml" ]]; then
+    fail "$f" "Application(Set) must sit under a top-level directory with _application.yaml; root.yaml collects only */_application.yaml"
+  fi
   if [[ "$f" == projects/* && "$f" != projects/_application.yaml && "$f" != "$appset" ]]; then
     fail "$f" "projects/ holds no Application(Set) besides _application.yaml and applicationset.yaml"
   fi
@@ -91,6 +94,9 @@ for values_file in projects/*/*/values.yaml; do
   expect "$rendered" 'select(.kind == "Rollout") | .spec.selector.matchLabels | sort_keys(.) | to_json(0)' \
     "{\"app\":\"$service\",\"app.kubernetes.io/instance\":\"$service\",\"app.kubernetes.io/name\":\"app\"}" \
     "Rollout selector must be {app: $service, app.kubernetes.io/name: app, app.kubernetes.io/instance: $service}" "$values_file"
+
+  expect "$rendered" 'select(.kind == "Rollout") | .spec.template.spec.imagePullSecrets | to_json(0)' '[{"name":"ghcr-pull-secret"}]' \
+    "imagePullSecrets must be the shared ghcr-pull-secret only" "$values_file"
 
   while IFS=$'\t' read -r section hostnames; do
     if ! grep -qxF "$section" <<<"$listeners"; then

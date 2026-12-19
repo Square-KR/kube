@@ -5,9 +5,10 @@
 | 문서 | 모드 | 내용 |
 |---|---|---|
 | [README](../README.md) | reference와 how-to | 현재 구성, 새 클러스터 구축 절차, 운영 접속 방법 |
-| [AGENTS.md](../AGENTS.md) | reference | 저장소 규칙, 컨벤션, 함께 바꿀 것, 안티패턴 |
+| [AGENTS.md](../AGENTS.md) | reference | 검사로 막을 수 없는 규칙, 운영 가드레일, Git 밖 작업이 따르는 변경 |
 | [PostgreSQL 런북](runbooks/postgresql.md) | how-to | PostgreSQL 설치, 튜닝, 역할, 서비스 DB 추가, Tailscale, Datadog 호스트 Agent, 백업과 복원 |
 | [OKE 업그레이드 런북](runbooks/oke-upgrade.md) | how-to | OKE 제어 플레인과 워커 업그레이드 |
+| [서비스 제거 런북](runbooks/remove-service.md) | how-to | 서비스 환경 하나와 남은 리소스, 외부 자원 삭제 |
 | [backlog](backlog.md) | reference | 남은 일 |
 | [장애와 작업 기록](incidents/) | 기록 | 날짜별 장애 대응과 작업 기록 |
 
