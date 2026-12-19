@@ -1,0 +1,154 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+for cmd in git helm yq; do
+  command -v "$cmd" >/dev/null 2>&1 || { echo "$cmd is required" >&2; exit 1; }
+done
+
+failures=0
+fail() {
+  echo "FAIL $1: $2"
+  failures=$((failures + 1))
+}
+
+expect() {
+  local file="$1" expr="$2" want="$3" rule="$4" label="${5:-$1}" got
+  got="$(yq "$expr" "$file")"
+  [[ "$got" == "$want" ]] || fail "$label" "$rule (got: ${got//$'\n'/ })"
+}
+
+repo_url='https://github.com/Square-KR/kube'
+canonical_include='{application.yaml,applicationset.yaml,**/application.yaml,**/applicationset.yaml}'
+pinned_version='^v?[0-9]+\.[0-9]+\.[0-9]+$'
+gateway=networking/gateway/gateway.yaml
+appset=projects/applicationset.yaml
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+yaml_files=()
+while IFS= read -r f; do
+  if [[ -f "$f" ]]; then yaml_files+=("$f"); fi
+done < <(git ls-files -co --exclude-standard -- '*.yaml' '*.yml' ':!charts/*/templates/*')
+
+argo_files=()
+for f in "${yaml_files[@]}"; do
+  if grep -qxE 'Application|ApplicationSet' <<<"$(yq '.kind' "$f")"; then argo_files+=("$f"); fi
+done
+
+for f in */_application.yaml; do
+  expect "$f" '.spec.source.directory.include' "$canonical_include" "include must be $canonical_include"
+done
+
+for f in "${argo_files[@]}"; do
+  [[ "$f" =~ ^(root\.yaml|[^/]+/_application\.yaml|(.*/)?application\.yaml|(.*/)?applicationset\.yaml)$ ]] ||
+    fail "$f" "Application(Set) files must be named root.yaml, <domain>/_application.yaml, application.yaml or applicationset.yaml"
+  if [[ "$f" == projects/* && "$f" != projects/_application.yaml && "$f" != "$appset" ]]; then
+    fail "$f" "projects/ holds no Application(Set) besides _application.yaml and applicationset.yaml"
+  fi
+done
+
+expect "$appset" '.spec.syncPolicy.preserveResourcesOnDeletion' true "spec.syncPolicy.preserveResourcesOnDeletion must be true"
+expect "$appset" '.spec.template.metadata.finalizers // [] | length' 0 "spec.template.metadata.finalizers must be absent"
+expect "$appset" '[.spec.template.spec.syncPolicy.syncOptions[] | select(. == "RespectIgnoreDifferences=true")] | length' 1 \
+  "syncOptions must contain RespectIgnoreDifferences=true"
+for pointer in /spec/selector/rollouts-pod-template-hash '/spec/template/metadata/annotations/reloader.stakater.com~1last-reloaded-from'; do
+  expect "$appset" "[.spec.template.spec.ignoreDifferences[].jsonPointers[] | select(. == \"$pointer\")] | length" 1 \
+    "ignoreDifferences must contain jsonPointer $pointer"
+done
+
+for f in $(git ls-files -co --exclude-standard | grep -E '(^|/)kustomization\.ya?ml$' || true); do
+  if [[ -f "$f" ]]; then fail "$f" "kustomization.yaml is not used; services deploy through charts/app"; fi
+done
+
+for dir in projects/*/*/; do
+  dir="${dir%/}"
+  [[ "${dir##*/}" =~ ^(dev|prod)$ ]] || fail "$dir" "environment directory must be dev or prod"
+done
+
+listeners="$(yq 'select(.kind == "Gateway") | .spec.listeners[].name' "$gateway")"
+
+for values_file in projects/*/*/values.yaml; do
+  service="$(cut -d/ -f2 <<<"$values_file")"
+  env="$(cut -d/ -f3 <<<"$values_file")"
+  rendered="$work/$service-$env.yaml"
+  values_args=()
+  if [[ -f "projects/${service}/values.yaml" ]]; then values_args+=(-f "projects/${service}/values.yaml"); fi
+  values_args+=(-f "$values_file")
+  if ! helm template "$service" charts/app -n "$env" "${values_args[@]}" >"$rendered" 2>"$work/err"; then
+    fail "$values_file" "helm template failed: $(grep -m1 Error "$work/err" || head -n1 "$work/err")"
+    continue
+  fi
+
+  for f in "$rendered" "projects/$service/$env"/*.yaml; do
+    if [[ "$f" == "$values_file" ]]; then continue; fi
+    while IFS= read -r kind; do
+      [[ "$kind" =~ ^(Rollout|Service|ExternalSecret|HTTPRoute|null|---)?$ ]] ||
+        fail "$values_file" "service deploys only Rollout, Service, ExternalSecret, HTTPRoute (found $kind)"
+    done < <(yq '.kind' "$f")
+  done
+
+  expect "$rendered" 'select(.kind == "Rollout") | .spec.selector.matchLabels | sort_keys(.) | to_json(0)' \
+    "{\"app\":\"$service\",\"app.kubernetes.io/instance\":\"$service\",\"app.kubernetes.io/name\":\"app\"}" \
+    "Rollout selector must be {app: $service, app.kubernetes.io/name: app, app.kubernetes.io/instance: $service}" "$values_file"
+
+  while IFS=$'\t' read -r section hostnames; do
+    if ! grep -qxF "$section" <<<"$listeners"; then
+      fail "$values_file" "route.sectionName $section is not a listener in $gateway"
+      continue
+    fi
+    listener_host="$(LISTENER="$section" yq 'select(.kind == "Gateway") | .spec.listeners[] | select(.name == strenv(LISTENER)) | .hostname // ""' "$gateway")"
+    # 와일드카드 인증서는 한 단계 서브도메인만 덮는다. Gateway API는 여러 단계도 붙여 주지만 TLS가 실패한다.
+    for host in $hostnames; do
+      if [[ "$host" != "$listener_host" ]] &&
+        ! [[ "$listener_host" == \*.* && "$host" == *."${listener_host#\*.}" && "${host%."${listener_host#\*.}"}" != *.* ]]; then
+        fail "$values_file" "hostname $host does not match listener $section hostname '${listener_host}'"
+      fi
+    done
+  done < <(yq 'select(.kind == "HTTPRoute") | .spec.parentRefs[0].sectionName + "\t" + (.spec.hostnames | join(" "))' "$rendered")
+done
+
+reloader=system/reloader/application.yaml
+expect "$reloader" '.spec.source.helm.valuesObject.reloader.syncAfterRestart' false "reloader.syncAfterRestart must be false"
+expect "$reloader" '.spec.source.helm.valuesObject.reloader.reloadStrategy' annotations "reloader.reloadStrategy must be annotations"
+
+envoy=networking/gateway/envoy.yaml
+proxy='select(.kind == "EnvoyProxy") | .spec.provider.kubernetes'
+expect "$envoy" "$proxy.envoyService.annotations[\"oci.oraclecloud.com/security-rule-management-mode\"]" None \
+  "envoyService annotation oci.oraclecloud.com/security-rule-management-mode must be \"None\""
+expect "$envoy" "$proxy.envoyService.externalTrafficPolicy" Local "envoyService.externalTrafficPolicy must be Local"
+expect "$envoy" "$proxy.envoyPDB.minAvailable >= 1" true "envoyPDB.minAvailable must be at least 1"
+expect "$envoy" "$proxy | .envoyDeployment.pod.topologySpreadConstraints | map(select(.topologyKey == \"kubernetes.io/hostname\" and .whenUnsatisfiable == \"DoNotSchedule\")) | length > 0" true \
+  "envoyDeployment needs a kubernetes.io/hostname topologySpreadConstraint with DoNotSchedule"
+
+datadog=observability/datadog/datadog-agent.yaml
+expect "$datadog" 'select(.kind == "DatadogAgent") | .spec.override.nodeAgent.securityContext.seLinuxOptions.type' spc_t \
+  "nodeAgent seLinuxOptions.type must be spc_t"
+
+check_revision() {
+  local file="$1" repo="$2" revision="$3"
+  if [[ "$repo" == "$repo_url" ]]; then
+    [[ "$revision" == HEAD ]] || fail "$file" "source $repo must use revision HEAD (got: $revision)"
+  else
+    [[ "$revision" =~ $pinned_version ]] || fail "$file" "source $repo must pin an exact version (got: $revision)"
+  fi
+}
+
+for f in "${argo_files[@]}"; do
+  while IFS=$'\t' read -r repo revision; do
+    check_revision "$f" "$repo" "$revision"
+  done < <(yq 'select(.kind == "Application" or .kind == "ApplicationSet") |
+    ((.spec.source, .spec.sources[], .spec.template.spec.source, .spec.template.spec.sources[]) | select(. != null) | .repoURL + "\t" + (.targetRevision // "")),
+    (.spec.generators[].git | select(. != null) | .repoURL + "\t" + (.revision // ""))' "$f")
+done
+
+helmfile=bootstrap/argocd/helmfile.yaml
+while IFS=$'\t' read -r release version; do
+  [[ "$version" =~ $pinned_version ]] || fail "$helmfile" "release $release must pin an exact version (got: $version)"
+done < <(yq '.releases[] | .name + "\t" + (.version // "")' "$helmfile")
+
+if ((failures > 0)); then
+  echo "${failures} invariant violation(s)" >&2
+  exit 1
+fi
+echo "All invariants hold"

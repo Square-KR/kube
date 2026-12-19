@@ -14,7 +14,7 @@ healthCheck:
 image:
   registry: ghcr.io/square-kr
   name: ""
-  version: latest
+  version: ""
 
 resources:
   cpu: "100m"
