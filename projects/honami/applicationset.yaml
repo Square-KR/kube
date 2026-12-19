@@ -24,8 +24,6 @@ spec:
         app.kubernetes.io/part-of: projects
         app.kubernetes.io/component: web-service
         app.kubernetes.io/instance: "{{.env}}"
-      finalizers:
-        - resources-finalizer.argocd.argoproj.io
     spec:
       project: default
 
@@ -76,3 +74,7 @@ spec:
           - ServerSideApply=true
           - CreateNamespace=true
           - RespectIgnoreDifferences=true
+
+  # Application을 지워도 배포된 리소스는 남긴다. ApplicationSet 교체 중 prod 리소스가 삭제되지 않게 한다.
+  syncPolicy:
+    preserveResourcesOnDeletion: true
