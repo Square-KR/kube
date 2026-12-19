@@ -2,6 +2,7 @@
 
 - Helm 값은 `charts/app/values.yaml`, `{service}/values.yaml`, `{service}/{env}/values.yaml` 순서로 덮어쓴다. 각 파일에는 앞 단계와 다른 값만 쓴다.
 - 이미지는 `linux/arm64` manifest를 포함해야 한다. 워커 노드가 ARM인 `VM.Standard.A1.Flex`다.
+- 이 저장소는 공개다. 외부 서비스의 계정 ID, 클라이언트 ID, 키 ID, 버킷 이름은 비밀이 아니어도 `values.yaml`에 쓰지 않고 SSM에 넣는다. `values.yaml`의 `env`에는 공개 주소와 동작 설정만 둔다.
 
 ## 새 서비스나 환경 추가
 
