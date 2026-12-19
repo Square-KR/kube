@@ -19,7 +19,8 @@ spec:
     path: projects
     directory:
       recurse: true
-      include: "**/{application,applicationset}.yaml"
+      # 패턴은 projects/ 기준 상대 경로에 맞춘다. **/ 는 최상위 파일과 맞지 않는다.
+      include: "{application.yaml,applicationset.yaml,**/application.yaml,**/applicationset.yaml}"
 
   destination:
     server: https://kubernetes.default.svc
