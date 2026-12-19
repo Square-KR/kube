@@ -92,7 +92,7 @@
 
 ### 검사
 
-`scripts/lint-docs.py`는 git이 추적하는 모든 Markdown 파일을 검사하고, `validate` 워크플로가 push와 PR마다 실행한다. 없는 링크 경로와 앵커는 오류로 실패한다. 문체 규칙 위반은 파일과 규칙별 건수만 보고한다. `--strict`를 붙이면 문체 위반도 오류가 되고, `--verbose`를 붙이면 위반마다 줄 번호를 출력한다.
+`scripts/lint-docs.py`는 git이 추적하는 모든 Markdown 파일을 검사하고, `validate` 워크플로가 push와 PR마다 실행한다. 워크플로는 `--strict`로 실행하므로 없는 링크 경로와 앵커, 문체 규칙 위반이 모두 오류로 실패한다. 동결 기록은 링크만 검사한다. `--strict` 없이 실행하면 문체 위반을 건수로만 보고하고, `--verbose`를 붙이면 위반마다 줄 번호를 출력한다.
 
 ```bash
 scripts/lint-docs.py --verbose
