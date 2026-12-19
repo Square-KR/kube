@@ -31,7 +31,7 @@ spec:
       {{- end }}
       containers:
         - name: app
-          image: "{{ .Values.image.name }}:{{ .Values.image.version }}"
+          image: {{ include "app.image" . | quote }}
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
@@ -42,6 +42,8 @@ spec:
           env:
             - name: LISTEN_PORT
               value: {{ .Values.port | quote }}
+            - name: PORT
+              value: {{ .Values.port | quote }}
             - name: HOST_IP
               valueFrom:
                 fieldRef:
@@ -51,8 +53,12 @@ spec:
             {{- with .Values.env }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
-          {{- if .Values.secrets }}
+          {{- if or .Values.externalSecret.enabled .Values.secrets }}
           envFrom:
+            {{- if .Values.externalSecret.enabled }}
+            - secretRef:
+                name: {{ include "app.fullname" . }}
+            {{- end }}
             {{- range .Values.secrets }}
             - secretRef:
                 name: {{ . }}

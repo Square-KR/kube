@@ -29,3 +29,12 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- define "app.namespace" -}}
 {{- .Release.Namespace }}
 {{- end }}
+
+{{- define "app.image" -}}
+{{- $name := .Values.image.name | default (printf "%s/%s" .Values.image.registry (include "app.fullname" .)) -}}
+{{- printf "%s:%s" $name .Values.image.version }}
+{{- end }}
+
+{{- define "app.secretPath" -}}
+{{- .Values.externalSecret.path | default (printf "/%s/%s/" (include "app.namespace" .) (include "app.fullname" .)) }}
+{{- end }}

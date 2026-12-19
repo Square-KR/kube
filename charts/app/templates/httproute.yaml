@@ -1,0 +1,30 @@
+{{- if .Values.route.hostnames }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "app.fullname" . }}
+  namespace: {{ include "app.namespace" . }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: {{ .Values.route.gateway.name }}
+      namespace: {{ .Values.route.gateway.namespace }}
+      sectionName: {{ required "route.sectionName is required when route.hostnames is set" .Values.route.sectionName }}
+  hostnames:
+    {{- toYaml .Values.route.hostnames | nindent 4 }}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      # 기본값인 group, kind, weight를 생략하면 ArgoCD가 drift로 본다.
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ include "app.fullname" . }}
+          port: 80
+          weight: 1
+{{- end }}

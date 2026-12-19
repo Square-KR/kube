@@ -1,13 +1,5 @@
-healthCheck:
-  liveness: /healthz
-  readiness: /readyz
 image:
-  name: ghcr.io/square-kr/notification-backend
   version: "7fbf9afc"
 resources:
   cpu: "50m"
   memory: "256Mi"
-secrets:
-  - notification-backend
-imagePullSecrets:
-  - ghcr-pull-secret
