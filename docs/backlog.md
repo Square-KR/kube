@@ -10,6 +10,7 @@
 | 중간 | prod honami 단일 레플리카 | replicas 1이라 노드 drain 때 약 1분 503이 난다. replicas 2와 노드별 분산을 검토한다. 새 노드의 이미지 pull 시간도 영향을 준다 | [OKE 1.37 기록](incidents/2026-11-19-oke-1.37-upgrade.md) |
 | 중간 | cert-manager 1.22 | 1.21.3의 지원 Kubernetes는 1.33–1.36이다. 1.37을 지원 목록에 올린 1.22가 나오면 올린다 | [OKE 1.37 기록](incidents/2026-11-19-oke-1.37-upgrade.md) |
 | 중간 | OCI 보안 목록 잔여 규칙 | Cloud Controller가 예전에 추가한 NodePort 규칙(worker ingress 3건, public egress 3건)이 남아 있다. `terraform/main.tf`의 `ignore_changes`를 빼고 plan으로 삭제 범위를 확인한 뒤 정리한다 | [정리 기록](incidents/2026-11-19-repo-and-cluster-cleanup.md) |
+| 중간 | App-of-Apps include 패턴 검증 | `validate-manifests.sh`는 `_application.yaml`의 `directory.include`가 실제로 어떤 파일을 잡는지 확인하지 않는다. 12-19에는 최상위 `applicationset.yaml`이 빠져 auto-sync가 멈췄다. ArgoCD와 같은 gobwas glob으로 패턴별 매칭 결과를 검사한다 | [표준화 기록](incidents/2026-12-19-app-chart-standard.md) |
 | 낮음 | SELinux 모드 불일치 | 워커의 `/etc/selinux/config`는 `enforcing`인데 런타임은 `Permissive`다. Enforcing 전환은 hostPath를 쓰는 모든 워크로드를 검증한 뒤에 한다 | [DiskPressure 기록](incidents/2026-09-10-disk-pressure.md) |
 | 낮음 | ArgoCD admin 계정 | `argocd-initial-admin-secret`이 남아 있고 admin 계정을 그대로 쓴다 | [2026-11-19 기록](incidents/2026-11-19-gitops-drift-and-node-cpu.md) |
 | 낮음 | ClusterSecretStore 범위 | `aws-ssm`을 모든 네임스페이스가 쓸 수 있다 | [2026-11-19 기록](incidents/2026-11-19-gitops-drift-and-node-cpu.md) |
