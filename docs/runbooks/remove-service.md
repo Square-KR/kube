@@ -10,7 +10,7 @@
 
 - `KUBECONFIG=~/.kube/oke-squarek8s`로 클러스터에 접속할 수 있다.
 - AWS SSM 파라미터를 지울 권한이 있다.
-- 서비스 DB를 지우면 [PostgreSQL 런북](postgresql-install.md)의 관리자 접속이 필요하다.
+- 서비스 DB를 지우면 [PostgreSQL 설치 런북](postgresql-install.md)에서 만든 관리자 역할로 접속할 수 있어야 한다.
 
 ## 절차
 
@@ -54,9 +54,9 @@ kubectl -n {env} get rollout,service,externalsecret,httproute -l app.kubernetes.
 
 ## 롤백
 
-3단계 전이면 1단계 PR을 revert한다. 3단계 뒤에도 같은 revert로 ArgoCD가 리소스를 다시 만든다. 4단계에서 지운 SSM 값과 서비스 DB는 되돌릴 수 없다.
+[배포 정의 삭제](#1-배포-정의-삭제) 단계의 PR을 revert한다. [남은 리소스 삭제](#3-남은-리소스-삭제) 단계 뒤에 revert해도 ArgoCD가 리소스를 다시 만든다. [외부 자원 정리](#4-외부-자원-정리) 단계에서 지운 SSM 값과 서비스 DB는 되돌릴 수 없다.
 
 ## 관련 문서
 
 - [서비스 배포 규칙](../../projects/AGENTS.md)
-- [PostgreSQL 런북](postgresql-service-db.md)
+- [서비스 DB 추가 런북](postgresql-service-db.md)

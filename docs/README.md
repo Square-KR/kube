@@ -6,7 +6,7 @@
 |---|---|---|
 | [README](../README.md) | reference | 현재 구성, PostgreSQL 적용 구성, 운영 접속 방법 |
 | [AGENTS.md](../AGENTS.md) | reference | 검사로 막을 수 없는 규칙, 운영 가드레일, Git 밖 작업이 따르는 변경 |
-| [백업과 복구](backup-and-recovery.md) | explanation | Terraform과 수동 구성의 경계, PostgreSQL 백업 정책, 패치 시간대, 워커 로그 보존 |
+| [백업과 복구](backup-and-recovery.md) | explanation | Terraform과 수동 구성의 경계, PostgreSQL 백업 정책, 패치 시간대 |
 | [새 클러스터 구축 런북](runbooks/new-cluster.md) | how-to | OCI 인프라 생성부터 GitOps 부트스트랩과 DNS 변경까지 |
 | [서비스 시크릿 등록 런북](runbooks/service-secrets.md) | how-to | `.env`를 SSM SecureString으로 올리기 |
 | [PostgreSQL 설치 런북](runbooks/postgresql-install.md) | how-to | PostgreSQL 설치, 튜닝, 관리자 역할, Datadog DBM 역할, Tailscale, Datadog 호스트 Agent |

@@ -2,7 +2,7 @@
 
 ## 목적과 범위
 
-서비스마다 전용 역할과 그 역할이 소유한 DB를 만든다. 현재 서비스 DB는 `square_notification`(역할 `notification_backend`)과 `honami`(역할 `honami`)다.
+서비스마다 전용 역할과 그 역할이 소유한 DB를 만든다. 현재 서비스 DB와 역할은 [README의 PostgreSQL 적용 구성](../../README.md#postgresql-적용-구성)에 있다.
 
 ## 절차
 
@@ -26,17 +26,17 @@ CREATE DATABASE <db> OWNER <role>;
 
 ### 3. Datadog 스키마
 
-[7번 절차](postgresql-install.md#7-datadog-dbm-역할)의 SQL을 `<db>`에 접속해 실행한다. `CREATE ROLE`과 `\password`, `GRANT pg_monitor`는 건너뛴다.
+`<db>`에 접속해 PostgreSQL 설치 런북의 [Datadog DBM 역할](postgresql-install.md#7-datadog-dbm-역할) 단계 SQL을 실행한다. 이때 `CREATE ROLE`, `\password`, `GRANT pg_monitor`는 건너뛴다.
 
 ### 4. Datadog Agent 설정
 
-호스트의 `/etc/datadog-agent/conf.d/postgres.d/conf.yaml`에서 `database_autodiscovery.include`에 `<db>$`를 추가하고 `sudo systemctl restart datadog-agent`를 실행한다. [9번 절차](postgresql-install.md#9-datadog-호스트-agent)의 설정 예시도 같이 고친다.
+호스트의 `/etc/datadog-agent/conf.d/postgres.d/conf.yaml`에서 `database_autodiscovery.include`에 `<db>$`를 추가한다. `sudo systemctl restart datadog-agent`를 실행한다. PostgreSQL 설치 런북의 [Datadog 호스트 Agent](postgresql-install.md#9-datadog-호스트-agent) 단계에 있는 설정 예시도 같이 고친다.
 
 ### 5. 현재 구성 갱신
 
-[README](../../README.md#postgresql-적용-구성)의 "적용 구성" 표에 DB와 역할을 추가한다.
+[README의 PostgreSQL 적용 구성](../../README.md#postgresql-적용-구성) 표에 DB와 역할을 추가한다.
 
 ## 관련 문서
 
-- [PostgreSQL 설치](postgresql-install.md)
-- [서비스 시크릿 등록](service-secrets.md)
+- [PostgreSQL 설치 런북](postgresql-install.md)
+- [서비스 시크릿 등록 런북](service-secrets.md)

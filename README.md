@@ -4,17 +4,19 @@ OCI OKE와 ArgoCD App-of-Apps로 운영하는 Kubernetes GitOps 저장소다. �
 
 ## 현재 구성
 
-버전·사양·주소의 기준 문서다. 바뀌면 이 표를 먼저 고친다.
+버전, 사양, 주소의 기준 문서다. 값이 바뀌면 이 표를 먼저 고친다.
 
 | 구성 | 사양 |
 |---|---|
 | 리전 | OCI `ap-seoul-1`, AWS SSM은 `ap-northeast-2` |
 | OKE | Basic Cluster, Kubernetes `v1.37.1`, Flannel Overlay |
-| 워커 | `VM.Standard.A1.Flex` 2대, 각 1 OCPU / 8 GiB / 부트 50 GB 120 VPU (루트 파일시스템 약 30 GiB) |
+| 워커 | `VM.Standard.A1.Flex` 2대. 각 노드는 1 OCPU, 8 GiB 메모리, 부트 볼륨 50 GB 120 VPU이고 루트 파일시스템은 약 30 GiB다 |
+| 워커 로그 보존 | `/var/log/messages`가 쌓이면 작은 루트 파일시스템에 DiskPressure가 난다. `terraform/worker-init.sh`가 node pool user_data로 보존 정책을 설치한다. 실행 중인 노드에는 `sudo bash -s -- --logs-only < terraform/worker-init.sh`로 적용한다. 배경은 [워커 노드 DiskPressure 기록](docs/incidents/2026-09-10-disk-pressure.md)에 있다 |
 | 네트워크 | VCN `10.20.0.0/16`, public subnet `10.20.0.0/24`, worker subnet `10.20.1.0/24`, Pod `10.244.0.0/16`, Service `10.96.0.0/16` |
-| Bastion + PostgreSQL | `VM.Standard.A1.Flex` 1대, 2 OCPU / 8 GiB / 부트 50 GB 120 VPU, `10.20.0.45`, PostgreSQL 16 |
-| PostgreSQL 데이터 | OCI Block Volume 50 GB 120 VPU, 매일 03:00 KST 증분 백업 7일·일요일 백업 4주 보존 |
-| 인그레스 | Envoy Gateway, 프록시 2개(노드별 1개) + OCI Flexible Load Balancer 10~100 Mbps, Cloudflare IPv4만 허용하는 NSG |
+| Bastion과 PostgreSQL | `VM.Standard.A1.Flex` 1대, 2 OCPU, 8 GiB 메모리, 부트 볼륨 50 GB 120 VPU, 내부 주소 `10.20.0.45` |
+| PostgreSQL 데이터 | OCI Block Volume 50 GB 120 VPU |
+| PostgreSQL 백업 | Block Volume 백업 정책 `squarek8s-postgres-backup`. 매일 03:00 KST에 증분 백업하고 7일 보존한다. 일요일 백업은 4주 보존한다 |
+| 인그레스 | Envoy Gateway 프록시 2개(노드별 1개), OCI Flexible Load Balancer 10~100 Mbps, Cloudflare IPv4만 허용하는 NSG |
 | 도메인 | Cloudflare proxied `sqr.kr`, `*.sqr.kr`, `mllm.kr` |
 | 모니터링 | Datadog `us5.datadoghq.com`. 클러스터 Agent(APM, 컨테이너 로그, OTEL)와 DB 호스트 Agent(호스트 지표, PostgreSQL DBM) |
 | 원격 DB 관리 | Tailscale subnet router `10.20.0.0/16` |
@@ -23,23 +25,21 @@ OCI OKE와 ArgoCD App-of-Apps로 운영하는 Kubernetes GitOps 저장소다. �
 
 ### PostgreSQL 적용 구성
 
-2026-11-19에 호스트에서 확인한 값이다. 자동 보안 업데이트는 2026-12-02에 바꿨다.
+2026-11-19에 호스트에서 확인한 값이다. 자동 보안 업데이트 행은 2026-12-02에 변경한 값이다. 인스턴스, 주소, 볼륨, 백업 정책은 위 표에 있다.
 
 | 항목 | 값 |
 |---|---|
 | 운영체제 | Ubuntu 24.04 LTS ARM64 |
-| 인스턴스 | 2 OCPU / 8 GiB |
-| PostgreSQL | 16 (Ubuntu 패키지) |
-| 데이터 볼륨 | OCI Block Volume 50 GB, ext4, `/var/lib/postgresql` |
-| 내부 주소 | `10.20.0.45:5432` |
+| PostgreSQL | 16, Ubuntu 패키지 |
+| 데이터 디렉터리 | ext4 데이터 볼륨을 `/var/lib/postgresql`에 마운트 |
+| 포트 | `5432` |
 | 접근 범위 | OKE 워커 서브넷 `10.20.1.0/24`, Tailscale `100.64.0.0/10` |
-| 인증 | TLS + SCRAM-SHA-256 |
+| 인증 | TLS와 SCRAM-SHA-256 |
 | 애플리케이션 DB | `square_notification`, `honami` |
-| 애플리케이션 역할 | `notification_backend`, `honami` (각 DB 소유자) |
-| 모니터링 역할 | `square_datadog` (`pg_monitor`, superuser 아님) |
-| 백업 | Block Volume 백업 정책 `squarek8s-postgres-backup` (매일 03:00 KST 증분 7일, 일요일 백업 4주 보존) |
-| 원격 관리자 역할 | `square_admin` (superuser, 비밀번호는 로컬 macOS 키체인 `squarek8s-postgresql`) |
-| 자동 보안 업데이트 | `unattended-upgrades`, 매주 월요일 04:00 KST (`apt-daily-upgrade.timer` drop-in) |
+| 애플리케이션 역할 | `notification_backend`, `honami`. 각 역할이 자기 DB를 소유한다 |
+| 모니터링 역할 | `square_datadog`. `pg_monitor` 역할을 가지고 superuser가 아니다 |
+| 원격 관리자 역할 | `square_admin`. superuser이고 비밀번호는 로컬 macOS 키체인 `squarek8s-postgresql`에 있다 |
+| 자동 보안 업데이트 | `unattended-upgrades`, 매주 월요일 04:00 KST. `apt-daily-upgrade.timer` drop-in으로 설정한다 |
 
 ## 운영 접속
 

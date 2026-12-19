@@ -1,6 +1,6 @@
 # PostgreSQL 설치
 
-마지막 검증: 2026-08-04 신규 설치와 재부팅, 2026-11-19 Datadog 호스트 Agent.
+마지막 검증일은 신규 설치와 재부팅이 2026-08-04, Datadog 호스트 Agent가 2026-11-19다.
 
 ## 목적과 범위
 
@@ -10,7 +10,7 @@ Bastion 인스턴스(`10.20.0.45`)에 PostgreSQL을 설치하고 역할, 서비�
 
 - `terraform apply`로 Bastion 인스턴스와 빈 데이터 볼륨이 연결된 상태
 - `~/.ssh/squarek8s` SSH 키, 저장소 루트의 `terraform` 출력 조회 권한
-- 9번 절차용: 클러스터 `kubectl` 접근, AWS SSM 조회 권한
+- [Datadog 호스트 Agent](#9-datadog-호스트-agent) 단계에 쓸 클러스터 `kubectl` 접근과 AWS SSM 조회 권한
 
 ## 절차
 
@@ -21,7 +21,7 @@ ssh -i ~/.ssh/squarek8s ubuntu@$(cd terraform && terraform output -raw bastion_p
 lsblk -o NAME,SIZE,FSTYPE,MOUNTPOINTS
 ```
 
-**위험:** 다음 포맷 명령은 볼륨의 데이터를 지운다. 새로 연결된 빈 50 GB 볼륨이 `/dev/sdb`인지 `lsblk`로 확인한 경우에만 실행한다.
+다음 포맷 명령은 볼륨의 데이터를 지운다. 새로 연결한 빈 50 GB 볼륨이 `/dev/sdb`인지 `lsblk`로 확인한 경우에만 실행한다.
 
 ```bash
 sudo mkfs.ext4 -L pgdata -m 0 /dev/sdb
@@ -34,6 +34,8 @@ findmnt /var/lib/postgresql
 
 ### 2. PostgreSQL 설치와 체크섬
 
+배포판 패키지의 메이저 버전이 16이 아니면 다음 명령과 이후 경로의 `16`도 함께 바꾼다.
+
 ```bash
 sudo apt update
 sudo apt full-upgrade -y
@@ -43,8 +45,6 @@ sudo -u postgres /usr/lib/postgresql/16/bin/pg_checksums \
   --enable -D /var/lib/postgresql/16/main
 sudo systemctl start postgresql
 ```
-
-배포판 패키지의 메이저 버전이 16이 아니면 이후 경로의 `16`도 함께 변경한다.
 
 ### 3. PostgreSQL 튜닝
 
@@ -120,7 +120,7 @@ sudo -u postgres psql -d postgres -c 'CREATE EXTENSION IF NOT EXISTS pg_stat_sta
 
 ### 4. 운영체제 튜닝
 
-`/etc/sysctl.d/99-postgresql.conf`:
+`/etc/sysctl.d/99-postgresql.conf`를 다음과 같이 만든다.
 
 ```conf
 vm.swappiness = 1
@@ -141,7 +141,7 @@ echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 sudo systemctl enable --now fstrim.timer
 ```
 
-`/etc/systemd/system/disable-thp.service`:
+`/etc/systemd/system/disable-thp.service`를 다음과 같이 만든다.
 
 ```ini
 [Unit]
@@ -165,7 +165,7 @@ sudo systemctl enable --now disable-thp.service
 sudo reboot
 ```
 
-`/etc/systemd/system/apt-daily-upgrade.timer.d/override.conf`:
+자동 보안 업데이트 시각을 옮긴다. 옮기는 이유는 [패치 시간대](../backup-and-recovery.md#패치-시간대)에 있다. `/etc/systemd/system/apt-daily-upgrade.timer.d/override.conf`를 다음과 같이 만든다.
 
 ```ini
 [Timer]
@@ -180,11 +180,15 @@ sudo systemctl restart apt-daily-upgrade.timer
 systemctl list-timers apt-daily-upgrade.timer
 ```
 
-커널 패치는 자동으로 재부팅하지 않는다. `/var/run/reboot-required`가 있으면 재부팅 시점을 따로 정한다.
+`/var/run/reboot-required`가 있으면 재부팅 시점을 따로 정한다.
 
 ### 5. 네트워크 제한
 
-OCI public security list는 VCN `10.20.0.0/16` 내부 트래픽을 모두 허용하고, 공인 인터넷에는 5432를 열지 않는다. 워커 서브넷만 받도록 제한하는 것은 Ubuntu iptables다. `10.20.1.0/24 -> TCP 5432` ACCEPT 규칙을 기본 REJECT 규칙보다 앞에 추가하고 영구 저장한다.
+Ubuntu iptables로 PostgreSQL 접속을 워커 서브넷으로 제한한다. 보안 목록 대신 iptables를 쓰는 이유는 [Terraform과 수동 구성의 경계](../backup-and-recovery.md#terraform과-수동-구성의-경계)에 있다. 공인 IP의 5432는 열지 않는다.
+
+같은 ACCEPT 규칙이 이미 있으면 다시 만들지 않는다. 다음 명령의 `5`는 현재 OCI Ubuntu 이미지 기준 위치다. 첫 명령의 출력에서 TCP REJECT 규칙의 번호를 확인하고, `5`를 그 번호로 바꾼다.
+
+`10.20.1.0/24 -> TCP 5432` ACCEPT 규칙을 기본 REJECT 규칙보다 앞에 추가한다. 규칙은 영구 저장한다.
 
 ```bash
 sudo iptables -L INPUT --line-numbers -n
@@ -194,11 +198,9 @@ sudo apt install -y iptables-persistent
 sudo netfilter-persistent save
 ```
 
-`5`는 현재 OCI Ubuntu 이미지 기준 위치다. 실행 전 출력에서 TCP REJECT 규칙의 번호를 확인해 그 번호로 바꾼다. 같은 ACCEPT 규칙을 중복 생성하지 않는다. 공인 IP의 5432는 열지 않는다. Tailscale 트래픽은 Tailscale이 추가하는 `ts-input` 체인에서 허용된다.
-
 ### 6. 관리자 역할
 
-비밀번호는 명령행이나 저장소에 남기지 않도록 `\password`로 입력한다.
+비밀번호는 명령행이나 저장소에 남지 않도록 `\password`로 입력한다.
 
 ```bash
 sudo -u postgres psql
@@ -215,11 +217,13 @@ CREATE ROLE square_admin LOGIN SUPERUSER;
 security add-generic-password -a square_admin -s squarek8s-postgresql -w
 ```
 
-서비스 DB와 역할은 [서비스 DB 추가](postgresql-service-db.md) 절차로 만든다. 7번과 9번은 서비스 DB가 하나 이상 있어야 진행할 수 있다.
+다음 단계로 넘어가기 전에 [서비스 DB 추가 런북](postgresql-service-db.md)으로 서비스 DB와 역할을 하나 이상 만든다. [Datadog DBM 역할](#7-datadog-dbm-역할) 단계와 [Datadog 호스트 Agent](#9-datadog-호스트-agent) 단계에 서비스 DB가 필요하다.
 
 ### 7. Datadog DBM 역할
 
-모니터링 역할은 한 번만 만든다. `datadog` 스키마, 권한, 실행 계획 수집 함수는 모니터링할 DB마다(현재 `square_notification`, `honami`, `postgres`) 접속해 만든다. `CREATE ROLE`과 `\password`는 첫 DB에서만 실행하고, `pg_stat_statements` 확장은 `postgres` DB에는 만들지 않아도 된다.
+모니터링 역할은 한 번만 만든다. 모니터링할 DB마다 접속해 `datadog` 스키마, 권한, 실행 계획 수집 함수를 만든다. 대상 DB는 [README의 PostgreSQL 적용 구성](../../README.md#postgresql-적용-구성)에 있는 애플리케이션 DB와 `postgres`다.
+
+`CREATE ROLE`과 `\password`는 첫 DB에서만 실행한다. `postgres` DB에서는 `pg_stat_statements` 확장 생성을 건너뛸 수 있다.
 
 ```bash
 sudo -u postgres psql -d square_notification
@@ -252,11 +256,11 @@ END;
 $function$;
 ```
 
-같은 비밀번호를 AWS SSM `/infrastructure/datadog/postgresql-password`에 저장한다. 9번 절차에서 호스트 Agent 설정에 이 값을 쓴다.
+같은 비밀번호를 AWS SSM `/infrastructure/datadog/postgresql-password`에 저장한다. [Datadog 호스트 Agent](#9-datadog-호스트-agent) 단계의 호스트 Agent 설정이 이 값을 쓴다.
 
 ### 8. Tailscale subnet router
 
-노트북에서 VCN 내부 주소로 접근하기 위해 이 인스턴스를 subnet router로 사용한다.
+노트북에서 VCN 내부 주소로 접근하도록 이 인스턴스를 subnet router로 쓴다.
 
 ```bash
 curl -fsSL https://tailscale.com/install.sh | sh
@@ -270,9 +274,9 @@ Tailscale 관리 콘솔에서 장치의 `10.20.0.0/16` route를 승인한다. �
 
 ### 9. Datadog 호스트 Agent
 
-이 인스턴스의 Agent가 호스트 지표(CPU, 메모리, swap, `/var/lib/postgresql` 디스크)와 PostgreSQL 지표·DBM을 모두 수집한다. Datadog는 자체 호스팅 DB를 DB 호스트의 Agent로 모니터링하도록 안내한다. 호스트 이름은 `squarek8s-postgresql`이다.
+이 인스턴스의 Agent가 호스트 지표(CPU, 메모리, swap, `/var/lib/postgresql` 디스크)와 PostgreSQL 지표, DBM을 모두 수집한다. Datadog는 자체 호스팅 DB를 DB 호스트의 Agent로 모니터링하도록 안내한다. 호스트 이름은 `squarek8s-postgresql`이다.
 
-API key는 화면에 출력하지 않고 클러스터 Secret에서 SSH 표준입력으로 넘긴다. 노트북의 저장소 루트에서 실행한다.
+다음 명령은 노트북의 저장소 루트에서 실행한다. API key는 화면에 출력하지 않고 클러스터 Secret에서 SSH 표준입력으로 넘긴다.
 
 ```bash
 kubectl -n datadog get secret datadog-secret -o jsonpath='{.data.api-key}' | base64 -d \
@@ -283,19 +287,21 @@ kubectl -n datadog get secret datadog-secret -o jsonpath='{.data.api-key}' | bas
       sudo -E bash /tmp/dd-install.sh && rm -f /tmp/dd-install.sh'
 ```
 
-이 호스트에는 트레이스를 보내는 애플리케이션이 없으므로 `/etc/datadog-agent/datadog.yaml` 끝에 APM 비활성화를 추가하고 재시작한다.
+이 호스트에는 트레이스를 보내는 애플리케이션이 없다. `/etc/datadog-agent/datadog.yaml` 끝에 다음 APM 비활성화 설정을 추가한다.
 
 ```yaml
 apm_config:
   enabled: false
 ```
 
+Agent를 재시작하고 상태를 확인한다.
+
 ```bash
 sudo systemctl restart datadog-agent
 sudo datadog-agent status | grep -E 'hostname:|API Key|\[(OK|ERROR)\]'
 ```
 
-postgres 체크를 설정한다. 비밀번호는 화면에 출력하지 않고 SSM에서 SSH 표준입력으로 넘긴다. 비밀번호에 `"`나 `\`가 있으면 YAML 이스케이프가 필요하다.
+postgres 체크를 설정한다. 비밀번호는 화면에 출력하지 않고 SSM에서 SSH 표준입력으로 넘긴다. 비밀번호에 `"`나 `\`가 있으면 YAML 문자열에 맞게 이스케이프한다. `include`는 모니터링할 서비스 DB 목록과 같아야 한다. `dbname`에는 `pg_stat_statements` 확장이 있는 DB를 둔다.
 
 ```bash
 aws ssm get-parameter --name /infrastructure/datadog/postgresql-password --with-decryption \
@@ -330,8 +336,6 @@ EOF
       sudo systemctl restart datadog-agent'
 ```
 
-`include`는 모니터링할 서비스 DB 목록과 같아야 한다. `dbname`에는 `pg_stat_statements` 확장이 있는 DB를 둔다.
-
 ## 검증
 
 호스트에서 확인한다.
@@ -362,11 +366,20 @@ PGPASSWORD=$(security find-generic-password -a square_admin -s squarek8s-postgre
   psql "host=10.20.0.45 dbname=square_notification user=square_admin sslmode=require" -c 'SELECT 1'
 ```
 
-정상 기준은 PostgreSQL `active`, `pg_isready` accepting connections, THP `[never]`, `apt-daily-upgrade.timer` 다음 실행이 일요일 19:00 UTC(월요일 04:00 KST), Tailscale 경유 접속 성공, ArgoCD 전체 `Synced/Healthy`, notification-backend 파드 Ready, 호스트의 `sudo datadog-agent status`에서 postgres 체크 `[OK]`다.
+정상 기준은 다음과 같다.
+
+- PostgreSQL이 `active`다.
+- `pg_isready`가 accepting connections를 출력한다.
+- THP가 `[never]`다.
+- `apt-daily-upgrade.timer`의 다음 실행이 일요일 19:00 UTC(월요일 04:00 KST)다.
+- Tailscale 경유 접속이 성공한다.
+- ArgoCD 앱이 모두 `Synced/Healthy`다.
+- notification-backend 파드가 Ready다.
+- 호스트의 `sudo datadog-agent status`에서 postgres 체크가 `[OK]`다.
 
 ## 관련 문서
 
-- [새 클러스터 구축](new-cluster.md)
-- [서비스 DB 추가](postgresql-service-db.md)
+- [새 클러스터 구축 런북](new-cluster.md)
+- [서비스 DB 추가 런북](postgresql-service-db.md)
 - [백업과 복구](../backup-and-recovery.md)
-- [2026-11-19 기록](../incidents/2026-11-19-gitops-drift-and-node-cpu.md): Datadog 호스트 Agent 이전과 볼륨 백업 정책 도입
+- [시크릿 자동 재시작 실패, 노드 CPU 포화, 시스템 구성 정리 기록](../incidents/2026-11-19-gitops-drift-and-node-cpu.md)은 Datadog 호스트 Agent 이전과 볼륨 백업 정책 도입을 다룬다.
