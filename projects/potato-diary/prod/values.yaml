@@ -3,7 +3,6 @@ replicas: 2
 image:
   version: "e3add96f"
 resources:
-  # 서버는 사진을 변환하지 않고 헤더만 읽는다. 2026-12-19 운영 파드의 최고 사용량은 215Mi였다.
   memory: "512Mi"
 env:
   # DB는 hostssl 접속만 받고 인증서가 자체 서명이다. 암호화는 하고 인증서 검증은 하지 않는다.
