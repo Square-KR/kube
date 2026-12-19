@@ -34,3 +34,6 @@ jobs:
 
       - name: Test GHCR cleanup
         run: scripts/test-cleanup-ghcr.sh
+
+      - name: Lint docs
+        run: scripts/lint-docs.py
