@@ -7,11 +7,12 @@ port: 3000
 
 healthCheck:
   port: ""
-  liveness: /healthz/liveness
-  readiness: /healthz/readiness
-  timeoutSeconds: 1
+  liveness: /healthz
+  readiness: /readyz
+  timeoutSeconds: 3
 
 image:
+  registry: ghcr.io/square-kr
   name: ""
   version: latest
 
@@ -21,6 +22,18 @@ resources:
 
 env: []
 
+externalSecret:
+  enabled: true
+  path: ""
+
 secrets: []
 
-imagePullSecrets: []
+imagePullSecrets:
+  - ghcr-pull-secret
+
+route:
+  hostnames: []
+  sectionName: ""
+  gateway:
+    name: http
+    namespace: infra
