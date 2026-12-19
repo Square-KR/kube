@@ -75,5 +75,6 @@ spec:
           - CreateNamespace=true
           - RespectIgnoreDifferences=true
 
+  # ApplicationSet 하나가 모든 서비스를 소유한다. 이 값이 없으면 generator 결과가 비거나 ApplicationSet이 지워질 때 모든 서비스 리소스가 삭제된다.
   syncPolicy:
     preserveResourcesOnDeletion: true

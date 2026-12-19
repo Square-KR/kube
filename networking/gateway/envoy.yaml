@@ -27,6 +27,7 @@ spec:
         externalTrafficPolicy: Local
         annotations:
           oci.oraclecloud.com/oci-network-security-groups: ocid1.networksecuritygroup.oc1.ap-seoul-1.aaaaaaaa5db57tpu7fkxjxs3svo4vjtkkix6oithqp5nqna47usnqc4eqx3q
+          # None이 아니면 OCI Cloud Controller가 security list에 0.0.0.0/0 허용 규칙을 만든다.
           oci.oraclecloud.com/security-rule-management-mode: "None"
           service.beta.kubernetes.io/oci-load-balancer-shape: flexible
           service.beta.kubernetes.io/oci-load-balancer-shape-flex-min: "10"
