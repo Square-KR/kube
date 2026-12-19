@@ -1,31 +1,27 @@
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
-  name: potato-diary
+  name: services
   namespace: argocd
   labels:
     app.kubernetes.io/part-of: projects
-    app.kubernetes.io/component: web-service
-  finalizers:
-    - resources-finalizer.argocd.argoproj.io
 spec:
   goTemplate: true
   goTemplateOptions: ["missingkey=error"]
 
   generators:
-    - list:
-        elements:
-          - env: prod
+    - git:
+        repoURL: https://github.com/Square-KR/kube
+        revision: HEAD
+        files:
+          - path: projects/*/*/values.yaml
 
   template:
     metadata:
-      name: potato-diary-{{.env}}
+      name: '{{index .path.segments 1}}-{{index .path.segments 2}}'
       labels:
         app.kubernetes.io/part-of: projects
-        app.kubernetes.io/component: web-service
-        app.kubernetes.io/instance: "{{.env}}"
-      finalizers:
-        - resources-finalizer.argocd.argoproj.io
+        app.kubernetes.io/instance: '{{index .path.segments 2}}'
     spec:
       project: default
 
@@ -38,19 +34,21 @@ spec:
           targetRevision: HEAD
           path: charts/app
           helm:
-            releaseName: potato-diary
+            releaseName: '{{index .path.segments 1}}'
             valueFiles:
-              - $repo/projects/potato-diary/{{.env}}/values.yaml
+              - '$repo/projects/{{index .path.segments 1}}/values.yaml'
+              - '$repo/projects/{{index .path.segments 1}}/{{index .path.segments 2}}/values.yaml'
+            ignoreMissingValueFiles: true
 
         - repoURL: https://github.com/Square-KR/kube
           targetRevision: HEAD
-          path: projects/potato-diary/{{.env}}
+          path: 'projects/{{index .path.segments 1}}/{{index .path.segments 2}}'
           directory:
             exclude: values.yaml
 
       destination:
         server: https://kubernetes.default.svc
-        namespace: "{{.env}}"
+        namespace: '{{index .path.segments 2}}'
 
       # Argo Rollouts와 Reloader가 쓰는 필드다. selfHeal이 지우면 blue-green 전환과 시크릿 재시작이 되돌려진다.
       ignoreDifferences:
@@ -76,3 +74,6 @@ spec:
           - ServerSideApply=true
           - CreateNamespace=true
           - RespectIgnoreDifferences=true
+
+  syncPolicy:
+    preserveResourcesOnDeletion: true
