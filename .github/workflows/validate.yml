@@ -32,5 +32,16 @@ jobs:
       - name: Check shell scripts
         run: shellcheck -S warning bootstrap.sh scripts/*.sh terraform/worker-init.sh
 
+      - name: Check repo conventions
+        run: scripts/check-repo-conventions.sh
+
+      - uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: 1.12.2
+          terraform_wrapper: false
+
+      - name: Check terraform format
+        run: terraform fmt -check -recursive terraform
+
       - name: Test GHCR cleanup
         run: scripts/test-cleanup-ghcr.sh
