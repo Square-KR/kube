@@ -32,7 +32,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 
 {{- define "app.image" -}}
 {{- $name := .Values.image.name | default (printf "%s/%s" .Values.image.registry (include "app.fullname" .)) -}}
-{{- printf "%s:%s" $name .Values.image.version }}
+{{- printf "%s:%s" $name (required "image.version is required" .Values.image.version) }}
 {{- end }}
 
 {{- define "app.secretPath" -}}

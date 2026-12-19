@@ -1,3 +1,8 @@
+{{- range .Values.env }}
+{{- if has .name (list "LISTEN_PORT" "PORT" "HOST_IP" "OTEL_EXPORTER_OTLP_ENDPOINT") }}
+{{- fail (printf "env %s is set by the chart" .name) }}
+{{- end }}
+{{- end }}
 apiVersion: argoproj.io/v1alpha1
 kind: Rollout
 metadata:

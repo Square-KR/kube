@@ -29,6 +29,9 @@ jobs:
       - name: Validate manifests
         run: scripts/validate-manifests.sh
 
+      - name: Check GitOps invariants
+        run: scripts/check-invariants.sh
+
       - name: Check shell scripts
         run: shellcheck -S warning bootstrap.sh scripts/*.sh terraform/worker-init.sh
 
