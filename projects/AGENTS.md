@@ -5,8 +5,8 @@
 
 ## 새 서비스나 환경 추가
 
-1. 서비스 시크릿을 SSM `/{env}/{service}/` 아래에 넣는다. 절차는 README의 [서비스 시크릿 등록](../README.md#서비스-시크릿-등록)에 있다.
-2. DB가 필요하면 PostgreSQL 런북의 [서비스 DB 추가](../docs/runbooks/postgresql.md#서비스-db-추가) 절차를 먼저 수행한다.
+1. 서비스 시크릿을 SSM `/{env}/{service}/` 아래에 넣는다. 절차는 [서비스 시크릿 등록](../docs/runbooks/service-secrets.md) 런북에 있다.
+2. DB가 필요하면 PostgreSQL 런북의 [서비스 DB 추가](../docs/runbooks/postgresql-service-db.md) 절차를 먼저 수행한다.
 3. `{service}/{env}/values.yaml`을 만든다.
 4. 새 도메인으로 외부에 노출하면 루트 [AGENTS.md](../AGENTS.md)의 "함께 바꿀 것" 표에서 새 도메인 행을 따른다. Gateway listener는 `projects/` 밖의 `networking/gateway/gateway.yaml`에 있다.
 
