@@ -1,0 +1,28 @@
+port: 8080
+healthCheck:
+  liveness: /actuator/health
+  readiness: /actuator/health
+image:
+  version: "b8b9cffb"
+resources:
+  cpu: "250m"
+  memory: "1Gi"
+env:
+  - name: SPRING_PROFILES_ACTIVE
+    value: prod
+  - name: AUTH_ALLOWED_ORIGINS
+    value: https://sqr.kr
+  - name: WEB_BASE_URL
+    value: https://sqr.kr
+  - name: API_BASE_URL
+    value: https://domain-api.sqr.kr
+  - name: NOTIFICATION_BASE_URL
+    value: http://notification-backend
+  - name: TERMS_VERSION
+    value: "v1"
+  - name: PRIVACY_VERSION
+    value: "v1"
+route:
+  hostnames:
+    - domain-api.sqr.kr
+  sectionName: sqr-kr-wildcard-https

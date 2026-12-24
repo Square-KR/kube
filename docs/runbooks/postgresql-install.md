@@ -322,6 +322,7 @@ instances:
       include:
         - square_notification$
         - honami$
+        - domain_prod$
     ssl: require
     dbm: true
     relations:
