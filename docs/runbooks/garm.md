@@ -6,7 +6,7 @@
 
 | 작업 | GitHub 배정 | 실행 위치 |
 |---|---|---|
-| 백엔드 검사와 프런트 검사 | `square-ci` 라벨 | HNU 한 자리와 OCI 스팟 최대 두 대 |
+| 백엔드 검사와 프런트 검사 | `square-ci` 라벨 | HNU 한 자리와 OCI 스팟 최대 다섯 대 |
 | 이미지 게시와 배포 요청 | `square-deploy` 그룹 | HNU 전용 한 자리 |
 
 검사가 60초 대기하면 GARM이 스팟 생성을 시도한다. GitHub가 작업을 배정하므로 HNU 우선 순서를 보장하지 않는다. 스팟은 AMD64, 2 OCPU, 메모리 12GB다. 공급자는 E6.Flex의 재고가 부족할 때 E5.Flex를 요청한다. 작업이 끝나면 일회용 VM과 부트 볼륨을 삭제한다.
@@ -30,7 +30,7 @@ kubectl -n garm get externalsecret garm-config garm-webhook
 kubectl -n garm port-forward deployment/garm 9997:9997
 ```
 
-4. 조직 풀의 라벨과 `min_idle_runners=0`, `max_runners=2`를 확인한다. SSM의 `/infrastructure/garm/oci.toml`에서 `allow_on_demand = false`를 유지한다. 월 4, 8, 16 SGD 경보는 지출을 차단하지 않는다.
+4. 조직 풀의 라벨과 `min_idle_runners=0`, `max_runners=5`를 확인한다. SSM의 `/infrastructure/garm/oci.toml`에서 `allow_on_demand = false`를 유지한다. 월 4, 8, 16 SGD 경보는 지출을 차단하지 않는다.
 
 ### 2. 확장 중단과 재개
 
