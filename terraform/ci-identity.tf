@@ -63,6 +63,7 @@ resource "oci_identity_policy" "ci" {
     ],
     var.ci_runner_image_id == null ? [] : [
       "${local.ci_principal} {INSTANCE_CREATE, VNIC_CREATE, VNIC_ATTACH, SUBNET_ATTACH, NETWORK_SECURITY_GROUP_UPDATE_MEMBERS, VNIC_ASSOCIATE_NETWORK_SECURITY_GROUP} ${local.ci_scope} where request.operation = 'LaunchInstance'",
+      "${local.ci_principal} {INSTANCE_READ, INSTANCE_IMAGE_INSPECT, VNIC_READ, SUBNET_READ, NETWORK_SECURITY_GROUP_READ, PRIVATE_IP_READ, VOLUME_READ, VOLUME_ATTACHMENT_READ} ${local.ci_scope}",
       "${local.ci_principal} {INSTANCE_IMAGE_READ} ${local.ci_scope} where target.image.id = '${var.ci_runner_image_id}'",
     ],
   )
