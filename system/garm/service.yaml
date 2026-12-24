@@ -3,10 +3,12 @@ kind: Service
 metadata:
   name: garm
 spec:
-  type: ClusterIP
+  type: NodePort
+  externalTrafficPolicy: Local
   selector:
     app.kubernetes.io/name: garm
   ports:
-    - name: http
-      port: 9997
-      targetPort: http
+    - name: https
+      port: 8443
+      targetPort: https
+      nodePort: 30097

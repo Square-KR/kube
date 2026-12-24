@@ -1,0 +1,56 @@
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: garm-webhook
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    name: aws-ssm
+    kind: ClusterSecretStore
+  target:
+    name: garm-webhook
+  data:
+    - secretKey: webhook.conf
+      remoteRef:
+        key: /infrastructure/garm/webhook.conf
+        conversionStrategy: Default
+        decodingStrategy: None
+        metadataPolicy: None
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: garm-webhook
+spec:
+  selector:
+    app.kubernetes.io/name: garm
+  ports:
+    - name: http
+      port: 8080
+      targetPort: webhook
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: garm-webhook
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: http
+      namespace: infra
+      sectionName: sqr-kr-wildcard-https
+  hostnames:
+    - garm.sqr.kr
+  rules:
+    - matches:
+        - method: POST
+          path:
+            type: Exact
+            value: /webhooks/github
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: garm-webhook
+          port: 8080
+          weight: 1
