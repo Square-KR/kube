@@ -4,27 +4,28 @@
 
 ## 목적과 범위
 
-검사 작업만 일회용 VM에 배정한다. 이미지 게시와 운영 배포는 전용 고정 러너가 맡는다. [GARM 애플리케이션](../../system/garm/application.yaml)은 수동 동기화하며 SQLite를 사용하는 컨트롤러는 한 개만 실행한다.
+검사 작업만 일회용 VM에 배정한다. 이미지 게시와 운영 배포는 전용 고정 러너가 맡는다. [GARM 애플리케이션](../../system/garm/application.yaml)은 수동 동기화하며 PostgreSQL에 연결하는 컨트롤러는 한 개만 실행한다.
 
 ## 사전 조건
 
 - [검사 러너 이미지 준비](../../terraform/ci-image/README.md)에 따라 CI 구획, 예산, 이미지 권한을 확인한다. 이미지 승인 전에는 생성 권한을 주지 않는다.
-- AWS SSM에 `/infrastructure/garm/` 아래 `config.toml`, `oci.toml`, `oci.pem`을 각각 SecureString으로 준비한다. 개인 키와 SQLite 암호는 Git에 올리지 않는다.
+- AWS SSM에 `/infrastructure/garm/` 아래 `config.toml`, `oci.toml`, `oci.pem`을 각각 SecureString으로 준비한다. 개인 키와 DB 암호는 Git에 올리지 않는다.
 - 공급자 인터페이스는 `v0.1.0`을 사용한다. 개인 키 경로는 `/etc/garm/oci.pem`으로 정한다. 공급자 TOML 최상위에 `allow_on_demand = false`를 넣는다.
 
 ## 절차
 
 ### 1. 컨트롤러 준비
 
-첫 동기화로 50Gi 볼륨에 비용이 발생할 수 있다. 승인 후 ArgoCD에서 `garm`만 수동으로 동기화한다. 두 시크릿이 준비됐는지 확인한다.
+[서비스 DB 추가](postgresql-service-db.md) 절차에 따라 전용 DB와 역할을 만든다. SSM 설정의 `[database]`에 `backend = "postgresql"`을 지정하고 `[database.postgresql]`에서 TLS를 요구한다. 데이터베이스 암호화 키는 복구할 때도 같은 값을 사용한다.
+
+ArgoCD에서 `garm`만 수동으로 동기화한다. 새로 설치할 때는 관리자 등록 전까지 외부 웹훅을 연결하지 않는다.
 
 ```bash
-kubectl -n garm get externalsecret garm-config
-kubectl -n garm get secret garm-config ghcr-pull-secret
-kubectl -n garm get pvc garm-data
+kubectl -n garm get externalsecret garm-config garm-webhook
+kubectl -n garm get secret garm-config ghcr-pull-secret garm-ci-tls
 ```
 
-첫 관리자 등록 전에는 API를 `127.0.0.1:9997`에만 바인딩한다. Git에서 복제본 수를 1로 바꾸고 동기화한다. 루프백에만 바인딩하면 준비 상태 검사를 통과하지 않으므로 Pod에 직접 연결한다.
+관리 API는 항상 `127.0.0.1:9997`에만 바인딩한다. 관리할 때는 Pod에 직접 연결한다.
 
 ```bash
 kubectl -n garm port-forward deployment/garm 9997:9997
@@ -55,4 +56,4 @@ SSM의 `/infrastructure/garm/webhook.conf`에는 컨트롤러 ID가 포함된 �
 
 풀을 비활성화하고 Terraform의 이미지 허용 값을 제거해 신규 생성을 차단한다. 진행 중인 작업이 끝난 뒤 잔존 VM을 확인한다. 컨트롤러 이름과 풀, 생성 시도 태그가 일치하지 않으면 자동 삭제하지 않는다.
 
-복제본을 0개로 줄이고 동기화한다. Pod가 종료되면 데이터 볼륨 전체와 같은 시점의 SSM 암호 버전을 함께 보존한다. 복원할 때는 원본 볼륨을 유지하고 복제한 데이터와 일치하는 암호로 한 개의 컨트롤러만 시작한다. PVC 보존 설정은 네임스페이스 삭제를 막지 못한다.
+컨트롤러를 정지하고 전용 DB 백업과 같은 시점의 SSM 설정을 함께 보존한다. 별도 DB에 복원한 뒤 컨트롤러를 한 개만 시작한다. 조직 연결과 풀 상태를 검증한 후 웹훅을 다시 연결한다.

@@ -24,7 +24,7 @@ spec:
     server: https://kubernetes.default.svc
     namespace: garm
 
-  # 첫 동기화로 유료 Block Volume이 생성될 수 있어 수동으로 승인한다.
+  # 실행 중인 검사와 공급자 상태를 확인하고 수동으로 동기화한다.
   syncPolicy:
     managedNamespaceMetadata:
       labels:
