@@ -1,6 +1,6 @@
 # OCI 검사 러너 이미지 준비
 
-실제 VM 검증 전이다. 기존 OKE 워커에는 실행하지 않는다.
+이미지 제작은 일회용 빌더에서만 수행한다. 풀 운영과 작업 종료 확인은 [러너 런북](../../docs/runbooks/garm.md)을 따른다.
 
 ## Terraform 적용 순서
 
@@ -11,9 +11,9 @@
 ## 이미지 만들기
 
 1. 서울 리전의 Canonical Ubuntu 24.04 LTS AMD64 원본을 고른다. 이미지 호환 목록에 `VM.Standard.E6.Flex`와 `VM.Standard.E5.Flex`가 모두 있고 최소 부트 볼륨이 50GB 이하여야 한다.
-2. 격리한 일회용 빌더를 50GB로 만든다. SSH 키, OCI API 키, GitHub 토큰을 넣지 않는다. [Node.js 24.22.1 체크섬](https://nodejs.org/dist/v24.22.1/SHASUMS256.txt)의 서명을 검증하고 `node-v24.22.1-linux-x64.tar.xz`의 해시를 `NODE_SHA256`으로 전달한다.
+2. 이미지 생성용 온디맨드 빌더를 부트 볼륨 50GB로 만든다. 러너 풀의 온디맨드 설정은 유지한다. SSH 키, OCI API 키, GitHub 토큰을 넣지 않는다. [Node.js 24.22.1 체크섬](https://nodejs.org/dist/v24.22.1/SHASUMS256.txt)의 서명을 검증하고 `node-v24.22.1-linux-x64.tar.xz`의 해시를 `NODE_SHA256`으로 전달한다.
 3. 빌더에서 root로 `bash prepare.sh`를 한 번 실행한다. 스크립트는 빌더의 SSH 호스트 키와 cloud-init 상태를 지운다. 성공하면 재부팅하지 않고 종료한다.
-4. 빌더에서 CI 전용 커스텀 이미지를 만든다. 두 사양의 호환성과 최소 볼륨을 다시 확인한다. 원본과 결과 이미지 ID는 비공개 작업 기록에 남긴다. 승인된 결과만 Terraform의 `ci_runner_image_id`에 지정한다.
+4. 빌더에서 CI 전용 커스텀 이미지를 만든다. 두 사양의 호환성과 최소 볼륨을 다시 확인한다. 원본과 결과 이미지 ID는 비공개 작업 기록에 남긴다. 이미지 생성이 끝나면 빌더와 부트 볼륨을 삭제한다. 승인한 결과만 Terraform의 `ci_runner_image_id`에 지정한다.
 
 ## GARM 풀에 설치 스크립트 연결
 

@@ -1,59 +1,59 @@
-# GARM 검사 러너 준비와 복구
+# GitHub Actions 러너 운영과 복구
 
-마지막 검증일은 2026-12-24이고, 대상은 GARM `v0.2.2` ARM64 이미지와 OCI 공급자의 목록 조회다. OKE에서 Pod 교체 후 조직 연결을 확인한다. 스팟 러너의 작업 배정은 별도로 검증한다.
+마지막 검증일은 2026-12-24다. GARM `v0.2.2`의 검증 범위는 [E6 스팟 두 대 동시 실행](https://github.com/Square-KR/domain-backend/actions/runs/51513863554)과 [HNU와 스팟의 브라우저 검사](https://github.com/Square-KR/domain-frontend/actions/runs/51516149804)다. E5 실전 전환과 온디맨드 기동은 미검증이다.
 
 ## 목적과 범위
 
-검사 작업만 일회용 VM에 배정한다. 이미지 게시와 운영 배포는 전용 고정 러너가 맡는다. [GARM 애플리케이션](../../system/garm/application.yaml)은 수동 동기화하며 PostgreSQL에 연결하는 컨트롤러는 한 개만 실행한다.
+| 작업 | GitHub 배정 | 실행 위치 |
+|---|---|---|
+| 백엔드 검사와 프런트 검사 | `square-ci` 라벨 | HNU 한 자리와 OCI 스팟 최대 두 대 |
+| 이미지 게시와 배포 요청 | `square-deploy` 그룹 | HNU 전용 한 자리 |
+
+검사가 60초 대기하면 GARM이 스팟 생성을 시도한다. GitHub가 작업을 배정하므로 HNU 우선 순서를 보장하지 않는다. 스팟은 AMD64, 2 OCPU, 메모리 12GB다. 공급자는 E6.Flex의 재고가 부족할 때 E5.Flex를 요청한다. 작업이 끝나면 일회용 VM과 부트 볼륨을 삭제한다.
 
 ## 사전 조건
 
-- [검사 러너 이미지 준비](../../terraform/ci-image/README.md)에 따라 CI 구획, 예산, 이미지 권한을 확인한다. 이미지 승인 전에는 생성 권한을 주지 않는다.
-- AWS SSM에 `/infrastructure/garm/` 아래 `config.toml`, `oci.toml`, `oci.pem`을 각각 SecureString으로 준비한다. 개인 키와 DB 암호는 Git에 올리지 않는다.
-- 공급자 인터페이스는 `v0.1.0`을 사용한다. 개인 키 경로는 `/etc/garm/oci.pem`으로 정한다. 공급자 TOML 최상위에 `allow_on_demand = false`를 넣는다.
+- GitHub 조직 러너 설정, OKE의 `garm` 네임스페이스, OCI CI 구획을 확인할 권한이 필요하다.
+- 관리 API는 Pod 내부의 `127.0.0.1:9997`에서만 수신한다. 관리자 암호는 SSM의 `/infrastructure/garm/admin-password`에서 관리한다.
 
 ## 절차
 
-### 1. 컨트롤러 준비
+### 1. 배정과 비용 확인
 
-[서비스 DB 추가](postgresql-service-db.md) 절차에 따라 전용 DB와 역할을 만든다. SSM 설정의 `[database]`에 `backend = "postgresql"`을 지정하고 `[database.postgresql]`에서 TLS를 요구한다. 데이터베이스 암호화 키는 복구할 때도 같은 값을 사용한다.
-
-ArgoCD에서 `garm`만 수동으로 동기화한다. 새로 설치할 때는 관리자 등록 전까지 외부 웹훅을 연결하지 않는다.
+1. 백엔드 `deploy.yml`의 검사 라벨과 프런트 `CI_RUNNER` 값이 `square-ci`인지 확인한다. 프런트 변수를 지우면 검사에 `ubuntu-latest`를 사용한다.
+2. `square-deploy`는 두 저장소의 `main`에 있는 백엔드 `deploy.yml`과 프런트 `verify.yml`에만 허용한다. HNU에서 검사 계정 `github-runner`와 배포 계정 `github-deploy`의 Rootless Docker 소켓을 분리한다.
+3. 아래 명령으로 컨트롤러와 설정 동기화를 확인한다. 포트 전달을 유지하고 다른 터미널에서 인증한 CLI로 `garm-cli pool list`를 실행한다.
 
 ```bash
+kubectl -n garm get pods
 kubectl -n garm get externalsecret garm-config garm-webhook
-kubectl -n garm get secret garm-config ghcr-pull-secret garm-ci-tls
-```
-
-관리 API는 항상 `127.0.0.1:9997`에만 바인딩한다. 관리할 때는 Pod에 직접 연결한다.
-
-```bash
 kubectl -n garm port-forward deployment/garm 9997:9997
 ```
 
-별도 터미널에서 첫 설치에만 다음 명령을 실행한다. CLI 프로필은 접근을 제한한 관리 환경에 보관한다.
+4. 조직 풀의 라벨과 `min_idle_runners=0`, `max_runners=2`를 확인한다. SSM의 `/infrastructure/garm/oci.toml`에서 `allow_on_demand = false`를 유지한다. 월 4, 8, 16 SGD 경보는 지출을 차단하지 않는다.
 
-```bash
-garm-cli init --name square-ci --url http://127.0.0.1:9997
-garm-cli controller update --minimum-job-age-backoff 60
-```
+### 2. 확장 중단과 재개
 
-SSM의 `/infrastructure/garm/webhook.conf`에는 컨트롤러 ID가 포함된 루프백 웹훅 주소 하나를 지정하는 NGINX proxy_pass 지시문만 넣는다. 프록시 재시작 후 준비 상태와 인증서 만료일을 확인한다.
+1. 검사 대기 시간이 늘어날 수 있다. 대상 풀 ID를 확인하고 `garm-cli pool update <POOL_ID> --enabled=false`로 신규 확장을 중단한다.
+2. 실행 중인 작업이 끝나면 아래 검증 절차로 잔여 자원을 확인한다. 종료 중인 VM은 풀 목록에서 먼저 사라질 수 있다.
+3. 재개 전에 라벨, 최대 대수와 온디맨드 설정을 확인한다. `garm-cli pool update <POOL_ID> --enabled=true`로 확장을 재개한다.
 
-### 2. 풀 연결 전 점검
+### 3. 컨트롤러 재구성
 
-대상 비공개 저장소에만 GitHub App을 설치한다. 조직 러너 관리와 작업 이벤트 읽기 권한을 확인한다. 외부에는 `POST /webhooks/github`만 열고 두 저장소에서 workflow_job 이벤트만 구독한다. 서명이 틀린 요청은 거부해야 한다. CI 서브넷에서 메타데이터와 콜백에 연결할 내부 TLS 경로를 별도로 검증한다. 워커가 교체되면 Terraform에서 활성 노드의 송신 허용 목록을 갱신하고 풀의 내부 호스트 주소도 함께 갱신한다. Pod가 없는 노드는 연결을 받지 않는다.
-
-조직 풀을 비활성 상태로 만들고 최소 0대, 최대 1대, AMD64, 시험 전용 라벨을 지정한다. E6 스팟, E5 스팟 순서로 설정한다. 운영 라벨은 시험과 비용 검토를 마친 뒤 적용한다.
+1. [전용 PostgreSQL DB와 역할](postgresql-service-db.md)을 준비한다. SSM의 `/infrastructure/garm/`에 `config.toml`, `oci.toml`, `oci.pem`을 SecureString으로 보관한다. DB 연결에 TLS를 요구한다.
+2. [GARM 애플리케이션](../../system/garm/application.yaml)을 ArgoCD에서 수동 동기화한다. 컨트롤러는 한 개만 실행한다. 새 DB에서만 외부 웹훅을 연결하기 전에 `garm-cli init --name square-ci --url http://127.0.0.1:9997`을 실행한다.
+3. `garm-cli controller update --minimum-job-age-backoff 60`으로 확장 대기를 설정한다. GitHub App은 두 비공개 저장소에만 설치한다. 조직 러너 관리 권한은 조직 전체에 적용된다.
+4. SSM의 `webhook.conf`에 컨트롤러 ID를 포함한 루프백 주소로 전달하는 `proxy_pass` 지시문을 넣는다. 외부에는 `POST /webhooks/github`만 열고 두 저장소의 `workflow_job` 이벤트를 구독한다.
+5. [러너 이미지와 설치 스크립트](../../terraform/ci-image/README.md)를 준비한다. OKE 워커를 교체하면 Terraform의 송신 허용 목록과 풀의 내부 호스트 주소를 함께 갱신한다. Pod가 있는 노드에서 메타데이터와 콜백의 TLS 연결을 확인한다.
 
 ## 검증
 
-- 공급자에서 CI 구획 조회가 성공하고 다른 구획 조회가 거부되는지 확인한다.
-- 작업이 없으면 VM이 0대인지 확인한다. 시험 작업이 끝나고 10분 뒤 VM, 부트 볼륨, 등록된 러너와 GARM 행을 대조한다.
-- 재시작 후 컨트롤러 ID가 같아야 한다. 복구 전후에 풀과 자격 증명도 확인한다.
+- GitHub 작업의 `runner_name`을 GARM 인스턴스와 대조한다. 작업 종료 10분 뒤 GitHub 등록, GARM 인스턴스, OCI VM과 부트 볼륨을 확인한다. 삭제 전 컨트롤러 이름, 풀과 생성 시도 태그를 대조한다.
+- 잘못된 서명의 웹훅을 거부하는지 확인한다. 프록시 인증서 만료일을 확인한다.
+- 권한 변경 전에는 저장소 쓰기 권한자가 워크플로에서 `KUBE_DISPATCH_TOKEN`을 참조할 수 있다는 점을 검토한다. 배포 그룹은 작업 배정만 제한한다. HNU의 러너별 방화벽은 Tailscale 송신만 차단한다.
 
 ## 롤백
 
-풀을 비활성화하고 Terraform의 이미지 허용 값을 제거해 신규 생성을 차단한다. 진행 중인 작업이 끝난 뒤 잔존 VM을 확인한다. 컨트롤러 이름과 풀, 생성 시도 태그가 일치하지 않으면 자동 삭제하지 않는다.
+관리용 Mac의 GitHub App 키는 `~/.config/garm/square-kr-garm.pem`에 있다. `~/.local/share/garm-backups/20261224/sqlite.tar`는 풀 생성 전 백업이다. 현재 운영 DB 복구에 사용하지 않는다.
 
-컨트롤러를 정지하고 전용 DB 백업과 같은 시점의 SSM 설정을 함께 보존한다. 별도 DB에 복원한 뒤 컨트롤러를 한 개만 시작한다. 조직 연결과 풀 상태를 검증한 후 웹훅을 다시 연결한다.
+풀을 중단한 뒤에도 신규 생성을 막아야 하면 [이미지 사용 권한](../../terraform/ci-image/README.md)을 회수한다. DB 복구는 미검증이다. 컨트롤러를 정지하고 전용 PostgreSQL 백업과 같은 시점의 SSM 설정을 복원한다. 기존 DB 암호화 키를 유지한다. 재기동 후 컨트롤러 ID, 조직 연결, 자격 증명과 풀을 확인하고 웹훅을 다시 연결한다.
