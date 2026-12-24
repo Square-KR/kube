@@ -12,8 +12,8 @@ tf_block() {
   awk -v start="resource \"$1\" \"$2\" {" '$0 == start { f = 1 } f { print } f && /^}/ { exit }' terraform/main.tf
 }
 
-for script in bootstrap.sh scripts/*.sh terraform/worker-init.sh; do
-  head -n 1 "$script" | grep -Eq '^#!(/bin/bash|/usr/bin/env bash)$' ||
+for script in bootstrap.sh scripts/*.sh terraform/worker-init.sh terraform/ci-image/*.sh; do
+  grep -Eq '^#!(/bin/bash|/usr/bin/env bash)$' < <(head -n 1 "$script") ||
     fail "$script: first line must be a bash shebang"
   grep -qx 'set -euo pipefail' "$script" ||
     fail "$script: missing 'set -euo pipefail' line"
