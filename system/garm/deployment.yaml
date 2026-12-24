@@ -1,0 +1,65 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: garm
+spec:
+  # SQLite 파일을 두 프로세스가 동시에 열지 않도록 기동 시에도 한 개만 허용한다.
+  replicas: 0
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: garm
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: garm
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/arch: arm64
+      imagePullSecrets:
+        - name: ghcr-pull-secret
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: garm
+          image: ghcr.io/square-kr/garm-provider-oci@sha256:09a2dddbb65ce7bcfb0a738539472305d67dbba1dcd409ca9989003fb427ad76
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: http
+              containerPort: 9997
+          readinessProbe:
+            tcpSocket:
+              port: http
+          resources:
+            requests:
+              cpu: 50m
+              memory: 256Mi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/garm
+              readOnly: true
+            - name: data
+              mountPath: /var/lib/garm
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          secret:
+            secretName: garm-config
+            defaultMode: 0440
+        - name: data
+          persistentVolumeClaim:
+            claimName: garm-data
+        - name: tmp
+          emptyDir: {}

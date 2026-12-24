@@ -12,6 +12,7 @@
 | [PostgreSQL 설치 런북](runbooks/postgresql-install.md) | how-to | PostgreSQL 설치, 튜닝, 관리자 역할, Datadog DBM 역할, Tailscale, Datadog 호스트 Agent |
 | [서비스 DB 추가 런북](runbooks/postgresql-service-db.md) | how-to | 서비스 역할과 DB 생성, SSM, Datadog 설정 |
 | [PostgreSQL 백업과 복원 런북](runbooks/postgresql-backup.md) | how-to | 백업 내용 검증, 논리 백업, 운영 볼륨 복원 |
+| [GARM 검사 러너](runbooks/garm.md) | how-to | 컨트롤러 준비, 검증과 복구 |
 | [OKE 업그레이드 런북](runbooks/oke-upgrade.md) | how-to | OKE 제어 플레인과 워커 업그레이드 |
 | [서비스 제거 런북](runbooks/remove-service.md) | how-to | 서비스 환경 하나와 남은 리소스, 외부 자원 삭제 |
 | [backlog](backlog.md) | reference | 남은 일 |
