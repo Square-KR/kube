@@ -1,7 +1,7 @@
 # 워커가 2대라 노드 하나가 내려가도 이어지게 2로 둔다. 요청 제한과 예약 작업의 상태는 DB에 있다.
 replicas: 2
 image:
-  version: "bdc0ca89"
+  version: "e1f81b70"
 resources:
   memory: "512Mi"
 env:
