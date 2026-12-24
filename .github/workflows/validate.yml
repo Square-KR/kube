@@ -33,7 +33,7 @@ jobs:
         run: scripts/check-invariants.sh
 
       - name: Check shell scripts
-        run: shellcheck -S warning bootstrap.sh scripts/*.sh terraform/worker-init.sh
+        run: shellcheck -S warning bootstrap.sh scripts/*.sh terraform/worker-init.sh terraform/ci-image/*.sh
 
       - name: Check repo conventions
         run: scripts/check-repo-conventions.sh

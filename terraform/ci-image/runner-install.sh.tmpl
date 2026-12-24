@@ -1,0 +1,50 @@
+#!/bin/bash
+set +x
+set -Eeuo pipefail
+umask 077
+{{ if or (not .UseJITConfig) .EnableBootDebug }}exit 1{{ else }}
+[[ $(id -un) == runner && $(id -Gn) == runner && -O "$0" ]]
+if sudo -n true 2>/dev/null; then exit 1; fi
+
+callback='{{ .CallbackURL }}'
+callback=${callback%/}
+callback=${callback%/status}
+metadata='{{ .MetadataURL }}'
+auth='{{ .CallbackToken }}'
+request() {
+  printf 'Authorization: Bearer %s\n' "$auth" |
+    curl --proto '=https' -fs --retry 3 --max-time 30 -H @- "$@"
+}
+status() {
+  request -o /dev/null -H 'Content-Type: application/json' \
+    -d "{\"status\":\"$1\",\"message\":\"runner $1\"}" "$callback/status"
+}
+trap 'status failed || true' ERR
+status installing
+export XDG_RUNTIME_DIR="/run/user/$UID"
+export DOCKER_HOST=unix:///var/lib/github-runner/.docker/run/docker.sock
+systemctl --user start docker.service
+docker info --format '{{"{{json .SecurityOptions}}"}}' | grep name=rootless > /dev/null
+
+mkdir "$HOME/actions-runner"
+cd "$HOME/actions-runner"
+download_auth=()
+{{ if .TempDownloadToken }}download_auth=(-H @-){{ end }}
+printf 'Authorization: Bearer %s\n' '{{ .TempDownloadToken }}' |
+  curl --proto '=https' -fsL --retry 3 --max-time 120 "${download_auth[@]}" -o runner.tar.gz '{{ .DownloadURL }}'
+tar -xzf runner.tar.gz
+rm runner.tar.gz
+for file in runner credentials credentials_rsaparams; do
+  request -o ".$file" "${metadata%/}/credentials/$file"
+  test -s ".$file"
+done
+request -o /dev/null -H 'Content-Type: application/json' \
+  -d '{"os_name":"Ubuntu","os_version":"24.04"}' "$callback/system-info"
+
+# 작업 시작 전에 토큰이 든 설치 파일을 비운다. cloud-init이 종료 후 파일을 지운다.
+{
+  : > "$0"
+  systemd-run --user --service-type=exec --unit=actions-runner --working-directory="$PWD" "$PWD/run.sh"
+  status idle
+}
+{{ end }}
