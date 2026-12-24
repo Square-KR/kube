@@ -5,7 +5,6 @@ metadata:
   annotations:
     reloader.stakater.com/auto: "true"
 spec:
-  # SQLite 파일을 두 프로세스가 동시에 열지 않도록 기동 시에도 한 개만 허용한다.
   replicas: 1
   strategy:
     type: Recreate
@@ -45,8 +44,6 @@ spec:
             - name: config
               mountPath: /etc/garm
               readOnly: true
-            - name: data
-              mountPath: /var/lib/garm
             - name: tmp
               mountPath: /tmp
         - name: proxy
@@ -104,8 +101,5 @@ spec:
           secret:
             secretName: garm-config
             defaultMode: 0440
-        - name: data
-          persistentVolumeClaim:
-            claimName: garm-data
         - name: tmp
           emptyDir: {}
