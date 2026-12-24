@@ -1,0 +1,17 @@
+image:
+  version: "8441244c-51502753695-1"
+resources:
+  cpu: "50m"
+  memory: "512Mi"
+healthCheck:
+  liveness: /api/health
+  readiness: /api/health
+env:
+  - name: HOSTNAME
+    value: "0.0.0.0"
+externalSecret:
+  enabled: false
+route:
+  hostnames:
+    - sqr.kr
+  sectionName: sqr-kr-apex-https
