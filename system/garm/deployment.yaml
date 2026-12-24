@@ -2,9 +2,11 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: garm
+  annotations:
+    reloader.stakater.com/auto: "true"
 spec:
   # SQLite 파일을 두 프로세스가 동시에 열지 않도록 기동 시에도 한 개만 허용한다.
-  replicas: 0
+  replicas: 1
   strategy:
     type: Recreate
   selector:
@@ -35,15 +37,9 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
-          ports:
-            - name: http
-              containerPort: 9997
-          readinessProbe:
-            tcpSocket:
-              port: http
           resources:
             requests:
-              cpu: 50m
+              cpu: 40m
               memory: 256Mi
           volumeMounts:
             - name: config
@@ -53,7 +49,57 @@ spec:
               mountPath: /var/lib/garm
             - name: tmp
               mountPath: /tmp
+        - name: proxy
+          image: nginx:stable-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+          command: ["nginx", "-g", "daemon off;"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: https
+              containerPort: 8443
+            - name: webhook
+              containerPort: 8080
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - wget -S -O /dev/null http://127.0.0.1:9997/api/v1/metadata/credentials/runner 2>&1 | grep -q '401 Unauthorized'
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+          volumeMounts:
+            - name: proxy
+              mountPath: /etc/nginx/nginx.conf
+              subPath: nginx.conf
+              readOnly: true
+            - name: webhook
+              mountPath: /webhook
+              readOnly: true
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+            - name: cache
+              mountPath: /tmp
       volumes:
+        - name: webhook
+          secret:
+            secretName: garm-webhook
+            defaultMode: 0440
+        - name: cache
+          emptyDir: {}
+        - name: proxy
+          configMap:
+            name: garm-proxy
+        - name: tls
+          secret:
+            secretName: garm-ci-tls
+            defaultMode: 0440
         - name: config
           secret:
             secretName: garm-config

@@ -1,0 +1,45 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: garm-proxy
+data:
+  nginx.conf: |
+    pid /tmp/nginx.pid;
+    error_log stderr crit;
+    events {}
+    http {
+      access_log off;
+      server_tokens off;
+      client_body_temp_path /tmp/body;
+      proxy_temp_path /tmp/proxy;
+      fastcgi_temp_path /tmp/fastcgi;
+      uwsgi_temp_path /tmp/uwsgi;
+      scgi_temp_path /tmp/scgi;
+      map "$request_method:$request_uri" $runner_ok {
+        default 0;
+        ~^GET:/api/v1/metadata/credentials/(runner|credentials|credentials_rsaparams)$ 1;
+        ~^POST:/api/v1/callbacks/(status|system-info)$ 1;
+      }
+      server {
+        listen 8443 ssl;
+        server_name garm-ci.sqr.kr;
+        ssl_certificate /tls/tls.crt;
+        ssl_certificate_key /tls/tls.key;
+        allow 10.20.2.0/24;
+        deny all;
+        if ($host != garm-ci.sqr.kr) { return 404; }
+        if ($runner_ok = 0) { return 404; }
+        location / { proxy_pass http://127.0.0.1:9997; }
+      }
+      server {
+        listen 8080;
+        if ($request_method != POST) { return 404; }
+        if ($request_uri != /webhooks/github) { return 404; }
+        location = /webhooks/github {
+          # 두 저장소가 서명한 이벤트를 조직 풀에서 처리한다.
+          proxy_set_header X-GitHub-Hook-Installation-Target-Type organization;
+          proxy_set_header X-Gitea-Hook-Installation-Target-Type "";
+          include /webhook/webhook.conf;
+        }
+      }
+    }

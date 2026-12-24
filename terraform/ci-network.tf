@@ -72,3 +72,28 @@ resource "oci_core_network_security_group_security_rule" "ci_https" {
     }
   }
 }
+
+variable "ci_garm_enabled" {
+  description = "Allow CI runners to reach the GARM proxy after the worker pool is ready."
+  type        = bool
+  default     = false
+}
+
+# 외부 트래픽의 출발지 주소를 보존하는 GARM NodePort로만 연결한다.
+resource "oci_core_network_security_group_security_rule" "ci_garm" {
+  for_each = var.ci_garm_enabled ? toset([for node in oci_containerengine_node_pool.workers.nodes : node.private_ip if node.state == "ACTIVE"]) : toset([])
+
+  network_security_group_id = oci_core_network_security_group.ci.id
+  direction                 = "EGRESS"
+  destination               = "${each.value}/32"
+  destination_type          = "CIDR_BLOCK"
+  protocol                  = "6"
+  stateless                 = false
+
+  tcp_options {
+    destination_port_range {
+      min = 30097
+      max = 30097
+    }
+  }
+}
