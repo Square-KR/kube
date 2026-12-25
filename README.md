@@ -15,7 +15,7 @@ OCI OKE와 ArgoCD App-of-Apps로 운영하는 Kubernetes GitOps 저장소다. �
 | 네트워크 | VCN `10.20.0.0/16`, public subnet `10.20.0.0/24`, worker subnet `10.20.1.0/24`, Pod `10.244.0.0/16`, Service `10.96.0.0/16` |
 | Bastion과 PostgreSQL | `VM.Standard.A1.Flex` 1대, 2 OCPU, 8 GiB 메모리, 부트 볼륨 50 GB 120 VPU, 내부 주소 `10.20.0.45` |
 | PostgreSQL 데이터 | OCI Block Volume 50 GB 120 VPU |
-| PostgreSQL 백업 | Block Volume 백업 정책 `squarek8s-postgres-backup`. 매일 03:00 KST에 증분 백업하고 7일 보존한다. 일요일 백업은 4주 보존한다 |
+| PostgreSQL 백업 | Block Volume 백업 정책 `squarek8s-postgres-backup`. 매일 03:00 KST에 증분 백업하고 7일 보존한다. 일요일 백업은 4주 보존한다. 최신 백업이 30시간을 넘거나 점검이 끊기면 Datadog이 이메일로 알린다 |
 | 인그레스 | Envoy Gateway 프록시 2개(노드별 1개), OCI Flexible Load Balancer 10~100 Mbps, Cloudflare IPv4만 허용하는 NSG |
 | 도메인 | Cloudflare proxied `sqr.kr`, `*.sqr.kr`, `mllm.kr` |
 | 모니터링 | Datadog `us5.datadoghq.com`. 클러스터 Agent(APM, 컨테이너 로그, OTEL)와 DB 호스트 Agent(호스트 지표, PostgreSQL DBM) |
