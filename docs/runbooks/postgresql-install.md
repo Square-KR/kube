@@ -1,10 +1,10 @@
 # PostgreSQL 설치
 
-마지막 검증일은 신규 설치와 재부팅이 2026-08-04, Datadog 호스트 Agent가 2026-11-19, 볼륨 백업 점검이 2026-12-25다.
+마지막 검증일은 신규 설치와 재부팅이 2026-08-04, Datadog 호스트 Agent가 2026-11-19, 볼륨 백업 점검과 매시간 덤프가 2026-12-25다.
 
 ## 목적과 범위
 
-Bastion 인스턴스(`10.20.0.45`)에 PostgreSQL을 설치하고 역할, 서비스 DB, Tailscale, Datadog 호스트 Agent, 볼륨 백업 점검을 구성한다. 인스턴스를 의도적으로 재생성하면 이 문서의 절차를 처음부터 다시 수행한다.
+Bastion 인스턴스(`10.20.0.45`)에 PostgreSQL을 설치하고 역할, 서비스 DB, Tailscale, Datadog 호스트 Agent, 볼륨 백업 점검, 매시간 덤프를 구성한다. 인스턴스를 의도적으로 재생성하면 이 문서의 절차를 처음부터 다시 수행한다.
 
 ## 사전 조건
 
@@ -411,6 +411,55 @@ Datadog 모니터 `[squarek8s] PostgreSQL 볼륨 백업 30시간 초과 또는 �
 | 메시지 | 이메일 규칙은 데이터 없음을 보내지 않으므로 메시지의 `is_no_data` 구간에 수신자를 직접 적는다 |
 | 태그 | `notification:critical_email`, `scope:squarek8s` |
 
+### 11. 매시간 덤프
+
+역할과 모든 서비스 DB를 매시간 덤프해 비공개 버킷 `squarek8s-postgres-dumps`에 올린다. 버킷의 수명 주기 규칙이 30일이 지난 덤프를 지운다. 호스트에는 새 객체를 만드는 권한만 있다. 기존 덤프를 읽거나 덮어쓰거나 지울 수 없으므로, 덤프를 받을 때는 관리자 PC에서 `k8s-tf` 프로필을 쓴다. [볼륨 백업 점검](#10-볼륨-백업-점검) 단계의 OCI CLI를 함께 쓴다.
+
+저장소 루트에서 스크립트를 호스트로 보낸다.
+
+```bash
+ssh -i ~/.ssh/squarek8s ubuntu@$(cd terraform && terraform output -raw bastion_public_ip) \
+  'sudo install -m 755 /dev/stdin /usr/local/bin/postgres-dump' < scripts/postgres-dump.sh
+```
+
+호스트에서 timer를 설치하고 한 번 실행한다.
+
+```bash
+sudo tee /etc/systemd/system/postgres-dump.service >/dev/null <<'EOF'
+[Unit]
+Description=Upload PostgreSQL dumps to Object Storage
+Wants=network-online.target
+After=network-online.target postgresql@16-main.service
+
+[Service]
+Type=oneshot
+User=postgres
+PrivateTmp=yes
+TimeoutStartSec=30min
+ExecStart=/usr/local/bin/postgres-dump
+EOF
+
+sudo tee /etc/systemd/system/postgres-dump.timer >/dev/null <<'EOF'
+[Unit]
+Description=Upload PostgreSQL dumps every hour
+
+[Timer]
+OnCalendar=hourly
+
+[Install]
+WantedBy=timers.target
+EOF
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now postgres-dump.timer
+sudo systemctl start postgres-dump.service
+journalctl -u postgres-dump.service -n 10 --no-pager
+```
+
+로그에 `globals.sql`과 모든 서비스 DB의 `uploaded` 줄이 나오면 정상이다. `terraform apply` 직후 몇 분은 `BucketNotFound`로 일부가 실패할 수 있다. DB 하나가 실패해도 나머지는 계속 올리고, 마지막에 실패한 DB 이름을 남기며 오류로 끝난다.
+
+모두 성공할 때만 지표 `squarek8s.postgres.dump_success`를 보낸다. Datadog 모니터 `[squarek8s] PostgreSQL 논리 덤프 3시간 중단`이 이 지표를 본다. 다시 만들 때는 쿼리에 `sum(last_3h):default_zero(sum:squarek8s.postgres.dump_success{*}.as_count()) < 1`, 태그에 `notification:critical_email`과 `scope:squarek8s`를 쓴다.
+
 ## 검증
 
 호스트에서 확인한다.
@@ -451,7 +500,7 @@ PGPASSWORD=$(security find-generic-password -a square_admin -s squarek8s-postgre
 - ArgoCD 앱이 모두 `Synced/Healthy`다.
 - notification-backend 파드가 Ready다.
 - 호스트의 `sudo datadog-agent status`에서 postgres 체크가 `[OK]`다.
-- `systemctl list-timers postgres-backup-age.timer`에 다음 실행 시각이 나온다.
+- `systemctl list-timers 'postgres-*'`에 `postgres-backup-age.timer`와 `postgres-dump.timer`의 다음 실행 시각이 나온다.
 
 ## 관련 문서
 

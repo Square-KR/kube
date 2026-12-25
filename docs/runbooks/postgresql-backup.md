@@ -1,6 +1,6 @@
 # PostgreSQL 백업과 복원
 
-마지막 검증일은 2026-12-25이고, 검증한 대상은 볼륨 백업 정책, 별도 볼륨으로 복원한 백업 내용, 서비스 DB 하나를 되돌리는 DB 단계다. 운영에서 서비스를 멈추고 다시 여는 단계와 운영 볼륨 교체 복원은 미검증이다.
+마지막 검증일은 2026-12-25이고, 검증한 대상은 볼륨 백업 정책, 별도 볼륨으로 복원한 백업 내용, 서비스 DB 하나를 되돌리는 DB 단계, 매시간 덤프로 빈 서버에 모든 DB를 복원하는 단계다. 운영에서 서비스를 멈추고 다시 여는 단계와 운영 볼륨 교체 복원은 미검증이다.
 
 ## 절차
 
@@ -83,6 +83,21 @@ oci bv volume delete "${OCI[@]}" --volume-id "$TEST_VOL" --force --wait-for-stat
 
 ### 2. 논리 백업
 
+DB 호스트가 매시간 모든 서비스 DB를 덤프해 `squarek8s-postgres-dumps` 버킷에 30일 보관한다. 설정은 [PostgreSQL 설치 런북](postgresql-install.md#11-매시간-덤프)에 있다. 볼륨 백업보다 최근 데이터가 필요하면 이 덤프를 쓴다. 그날의 덤프 목록을 보고 시각을 고른다. 시각은 UTC다. 사고가 나기 전이면서 이번 복원으로 디렉터리나 DB 이름을 바꾸기 전에 만든 덤프만 고른다. 덤프는 복원하는 동안에도 매시간 생기므로, 그 뒤의 덤프에는 되돌린 옛 데이터가 들어 있다.
+
+```bash
+cd terraform
+OS=(--profile k8s-tf --region ap-seoul-1 --bucket-name squarek8s-postgres-dumps)
+oci os object list "${OS[@]}" --all --prefix <YYYYMMDD> --query 'data[].{name:name,size:size}' --output table
+```
+
+고른 덤프를 노트북에 저장하지 않고 DB 호스트의 홈 디렉터리로 바로 보낸다.
+
+```bash
+oci os object get "${OS[@]}" --name <시각>/<db>.dump --file - \
+  | ssh -i ~/.ssh/squarek8s ubuntu@$(terraform output -raw bastion_public_ip) 'umask 077; cat > <db>.dump'
+```
+
 인프라를 제거하기 전에는 모든 서비스 DB를 `pg_dump`로 백업한다. 대상 DB는 PostgreSQL에서 직접 조회한다.
 
 ```bash
@@ -94,7 +109,9 @@ ls -l ./*.dump
 
 `-e plpgsql`은 `pg_stat_statements`를, `-N datadog`은 모니터링 함수를 뺀다. 서비스 역할은 두 객체를 만들 수 없어서 덤프에 있으면 복원이 실패한다. `-b`가 없으면 `-e` 때문에 large object가 오류 없이 빠진다. `plpgsql`과 `pg_stat_statements` 외의 확장을 쓰는 DB는 그 확장도 `-e`로 추가한다.
 
-백업 파일을 인스턴스 밖의 안전한 저장소로 옮긴다. 백업 파일을 복원할 때는 [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)를 따르되 임시 인스턴스를 띄우지 않는다. 3단계에서는 다음 명령을 실행한다. `postgres` 사용자는 `/home/ubuntu`를 읽을 수 없으므로 파일을 표준 입력으로 넘긴다. `cat`으로 넘기면 복원이 성공해도 `SIGPIPE` 때문에 실패로 끝난다.
+백업 파일을 인스턴스 밖의 안전한 저장소로 옮긴다.
+
+백업 파일을 복원할 때는 [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)를 따르되 임시 인스턴스를 띄우지 않는다. 그 절의 2단계와 10단계, 6단계의 임시 인스턴스 비교는 건너뛰고, 끝나면 호스트의 백업 파일을 지운다. 3단계에서는 다음 명령을 실행한다. `postgres` 사용자는 `/home/ubuntu`를 읽을 수 없으므로 파일을 표준 입력으로 넘긴다. `cat`으로 넘기면 복원이 성공해도 `SIGPIPE` 때문에 실패로 끝난다.
 
 ```bash
 sudo -u postgres psql -c 'CREATE DATABASE <db>_restore OWNER <role>' \
@@ -103,11 +120,35 @@ sudo -u postgres psql -c 'CREATE DATABASE <db>_restore OWNER <role>' \
   && echo '<db>_restore 복원 완료'
 ```
 
-새 호스트에서는 역할만 먼저 만든다. [Datadog DBM 역할](postgresql-install.md#7-datadog-dbm-역할) 단계의 `CREATE ROLE square_datadog`, `\password`, `GRANT pg_monitor`와 [서비스 DB 추가 런북](postgresql-service-db.md) 1단계의 `CREATE ROLE`, `\password`를 실행한다. 비밀번호는 SSM에 있는 기존 값을 넣는다. `square_datadog`이 없으면 덤프의 권한 문장이 실패한다. 같은 이름의 DB가 있으면 이름을 바꿀 수 없으므로 `CREATE DATABASE`는 실행하지 않는다. 이름을 바꿀 때는 이전 DB가 없으므로 `<db>_restore`를 `<db>`로 바꾸는 문장만 실행한다.
+덤프에는 `plpgsql` 외의 확장이 들어가지 않는다. 확장이 없다는 오류로 복원이 실패하면 `<db>_restore`에 그 확장을 만들고 `pg_restore`부터 다시 실행한다.
+
+#### 새 호스트에 복원
+
+DB 호스트와 볼륨을 모두 잃었을 때 매시간 덤프로 모든 DB를 복원한다. 이전 DB가 없으므로 덤프 이후의 쓰기는 되찾을 수 없다.
+
+1. [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)의 1단계대로 서비스 다섯 개를 모두 멈춘다. 하나라도 켜져 있으면 DB가 생기는 순간 연결해 지난 작업을 다시 실행한다.
+2. `terraform plan`을 확인하고 apply해 호스트와 볼륨을 만든다. 그다음 [PostgreSQL 설치 런북](postgresql-install.md)의 1단계부터 5단계까지 수행한다. 6단계는 다음 단계의 `globals.sql`이 대신한다. 서비스 DB를 미리 만들면 이름을 바꿀 수 없다.
+3. 같은 시각의 `globals.sql`과 모든 `<db>.dump`를 호스트로 보내고 역할을 만든다. `postgres` 역할이 이미 있다는 오류만 나와야 한다.
+
+   ```bash
+   sudo -u postgres psql < globals.sql
+   ```
+
+4. `globals.sql`에는 비밀번호가 없다. `sudo -u postgres psql`에서 역할마다 `\password <role>`로 SSM에 있는 기존 값을 넣는다. `square_admin`의 비밀번호는 macOS 키체인에 있다.
+5. DB마다 위의 `pg_restore` 명령으로 `<db>_restore`를 만든다. 이어서 [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)의 4단계와 5단계를 수행한다.
+6. DB마다 [서비스별 재개 준비](#서비스별-재개-준비)를 `<db>_restore`에서 마친다. `_broken` DB가 없으므로 옮길 행은 없다.
+7. DB마다 이름을 바꾼다.
+
+   ```bash
+   sudo -u postgres psql -c 'ALTER DATABASE <db>_restore RENAME TO <db>'
+   ```
+
+8. 설치 런북의 7단계를 `postgres` DB에서만 수행하고, 8단계부터 끝까지 이어간다. 7단계의 `CREATE ROLE`, `\password`, `GRANT pg_monitor`는 건너뛴다.
+9. 서비스를 하나씩 열고 readiness와 읽기, 쓰기를 확인한다. 호스트의 덤프 파일을 지운다.
 
 ### 3. 서비스 DB 하나 되돌리기
 
-다른 서비스 DB를 멈추지 않고 DB 하나만 볼륨 백업 시각으로 되돌린다. 백업 시각 이후의 쓰기는 새 DB에 없다. 이전 DB는 `<db>_broken_<시각>`으로 남는다.
+다른 서비스 DB를 멈추지 않고 DB 하나만 볼륨 백업 시각으로 되돌린다. 더 최근 시각이 필요하면 [매시간 덤프](#2-논리-백업)를 쓴다. 백업 시각 이후의 쓰기는 새 DB에 없다. 이전 DB는 `<db>_broken_<시각>`으로 남는다.
 
 서비스를 먼저 멈춘다. 네 서비스는 기동할 때 마이그레이션을 실행하고, `potato-diary`와 `domain-backend`는 DB에 저장된 예약 작업을 이어서 처리한다. 서비스를 켠 채 되돌리면 지금 쓰는 사진을 지우거나 이미 처리한 작업을 다시 실행한다.
 
@@ -155,7 +196,7 @@ sudo -u postgres psql -c 'CREATE DATABASE <db>_restore OWNER <role>' \
 |---|---|---|
 | `<db>_restore`가 이미 있다 | 끝나지 않은 이전 시도가 남긴 DB다 | 내용을 확인하고 지운 뒤 3단계부터 다시 한다 |
 | 이름을 바꿀 때 `is being accessed by other users`가 나온다 | 두 DB의 이름이 그대로다 | `pg_stat_activity`에서 남은 접속을 찾아 없앤 뒤 8단계를 다시 한다 |
-| 되돌린 DB의 데이터가 맞지 않다 | `<db>_broken_<시각>`에 이전 데이터가 있다 | 10단계로 임시 인스턴스와 시험 볼륨을 정리하고 다른 백업으로 1단계부터 다시 한다. 정리하지 않으면 이전 백업을 다시 복사한다. 사고 직전 데이터는 처음 만든 `_broken` DB에만 있다. 탈퇴, 삭제, 작업 상태는 그 DB에서 찾는다. 서비스를 다시 연 적이 있으면 그 뒤의 탈퇴와 삭제는 나중에 만든 `_broken` DB에서도 찾는다 |
+| 되돌린 DB의 데이터가 맞지 않다 | `<db>_broken_<시각>`에 이전 데이터가 있다 | 매시간 덤프로 되돌렸으면 다른 덤프를 받아 1단계부터 다시 한다. 볼륨 백업으로 되돌렸으면 10단계로 임시 인스턴스와 시험 볼륨을 정리하고 다른 백업으로 1단계부터 다시 한다. 정리하지 않으면 이전 백업을 다시 복사한다. 사고 직전 데이터는 처음 만든 `_broken` DB에만 있다. 탈퇴, 삭제, 작업 상태는 그 DB에서 찾는다. 서비스를 다시 연 적이 있으면 그 뒤의 탈퇴와 삭제는 나중에 만든 `_broken` DB에서도 찾는다 |
 
 #### 서비스별 재개 준비
 
@@ -178,7 +219,14 @@ UPDATE diaries SET deleted_at = now() - interval '23 days' WHERE deleted_at < no
 DELETE FROM pgboss.job WHERE name = 'push.send' AND state IN ('created', 'retry', 'active');
 ```
 
-`domain_prod`에서 실행한다. 작업 이름은 `domain-backend` 저장소의 `ControllableJob` 구현과 같아야 한다.
+`domain_prod`에서 실행한다. 먼저 이미 정지돼 있던 작업과 주문 유형을 적어 둔다. 재개할 때는 `_broken` DB가 있으면 그 DB의 상태를 따르고, 없으면 적어 둔 항목만 정지한 채로 둔다.
+
+```sql
+SELECT job_name FROM job_controls WHERE paused;
+SELECT * FROM order_types;
+```
+
+이어서 모두 정지한다. 작업 이름은 `domain-backend` 저장소의 `ControllableJob` 구현과 같아야 한다.
 
 ```sql
 INSERT INTO job_controls (job_name, paused, updated_at)
@@ -191,6 +239,24 @@ SELECT name, true, now() FROM unnest(ARRAY[
 ]) AS name
 ON CONFLICT (job_name) DO UPDATE SET paused = true, updated_at = now();
 UPDATE order_types SET paused = true, updated_at = now();
+```
+
+서비스를 열기 직전에, 이름을 바꾼 뒤의 운영 DB에서 다시 확인한다. 값이 다르면 다른 사본에 SQL을 실행한 것이므로 서비스를 열지 않는다.
+
+`potato_diary`에서는 `overdue`가 0이어야 한다. 재개 준비 SQL을 실행한 지 하루가 지나도 0이 아니다. 그때는 이 DB에서 재개 준비 SQL을 다시 실행하고 확인한다.
+
+```sql
+SELECT (SELECT count(*) FROM uploads WHERE delete_after < now() + interval '6 days')
+     + (SELECT count(*) FROM "user" WHERE deleted_at < now() - interval '24 days')
+     + (SELECT count(*) FROM diaries WHERE deleted_at < now() - interval '24 days')
+     + (SELECT count(*) FROM pgboss.job WHERE name = 'push.send' AND state IN ('created', 'retry', 'active')) AS overdue;
+```
+
+`domain_prod`에서는 `paused_jobs`가 15이고 `open_order_types`가 0이어야 한다.
+
+```sql
+SELECT (SELECT count(*) FROM job_controls WHERE paused) AS paused_jobs,
+       (SELECT count(*) FROM order_types WHERE NOT paused) AS open_order_types;
 ```
 
 ### 4. 운영 볼륨 복원
@@ -234,13 +300,19 @@ UPDATE order_types SET paused = true, updated_at = now();
      && echo '되돌리기 완료'
    ```
 
-5. DB마다 [서비스별 재개 준비](#서비스별-재개-준비)를 마치고 서비스를 하나씩 연다. 그 절의 `<db>_restore`는 운영의 `<db>`로, `_broken` DB는 `main.old_<시각>`의 `<db>`로 바꿔 읽는다. 이전 데이터를 보려면 [백업 내용 검증](#1-백업-내용-검증)의 임시 인스턴스 명령에서 `D`를 `/var/lib/postgresql/16/main.old_<시각>`으로 바꾸고 `postmaster.pid`를 지우는 줄을 빼서 띄운다. 경로를 운영 `main`으로 잘못 쓴 채 이 파일을 지우면 운영 PostgreSQL이 꺼진다. 확인을 마치면 멈춘다.
+5. DB마다 재개 준비를 마친다. DB마다 한 가지 방법만 따른다.
+
+   - 볼륨 백업 시각의 데이터를 그대로 쓰면 [서비스별 재개 준비](#서비스별-재개-준비)를 운영의 `<db>`에서 마친다.
+   - 더 최근 데이터가 필요하면 [논리 백업](#2-논리-백업)대로 3단계의 교체보다 먼저 만든 덤프를 받아 [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)의 3단계부터 8단계까지 수행한다. 재개 준비는 이름을 바꾸기 전에 `<db>_restore`에서 마친다.
+
+   두 방법 모두 재개 준비의 `_broken` DB를 `main.old_<시각>`의 `<db>`로 바꿔 읽는다. 이전 데이터를 보려면 [백업 내용 검증](#1-백업-내용-검증)의 임시 인스턴스 명령에서 `D`를 `/var/lib/postgresql/16/main.old_<시각>`으로 바꾸고 `postmaster.pid`를 지우는 줄을 빼서 띄운다. 경로를 운영 `main`으로 잘못 쓴 채 이 파일을 지우면 운영 PostgreSQL이 꺼진다. 확인을 마치면 멈춘다.
 
    ```bash
    sudo -u postgres /usr/lib/postgresql/16/bin/pg_ctl -D /var/lib/postgresql/16/main.old_<시각> -m fast -w stop
    ```
 
-6. [백업 내용 검증](#1-백업-내용-검증)의 볼륨 마운트 해제와 시험 볼륨 삭제를 수행한다. `main.old_<시각>`은 다음 정기 백업을 확인하고 필요한 행을 모두 옮긴 뒤 지운다.
+6. 서비스를 하나씩 열고 readiness와 읽기, 쓰기를 확인한다.
+7. [백업 내용 검증](#1-백업-내용-검증)의 볼륨 마운트 해제와 시험 볼륨 삭제를 수행한다. `main.old_<시각>`은 다음 정기 백업을 확인하고 필요한 행을 모두 옮긴 뒤 지운다.
 
 `교체 완료`가 나오지 않으면 `ls /var/lib/postgresql/16`으로 멈춘 곳을 찾는다.
 
