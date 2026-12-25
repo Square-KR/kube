@@ -1,10 +1,10 @@
 # PostgreSQL 설치
 
-마지막 검증일은 신규 설치와 재부팅이 2026-08-04, Datadog 호스트 Agent가 2026-11-19다.
+마지막 검증일은 신규 설치와 재부팅이 2026-08-04, Datadog 호스트 Agent가 2026-11-19, 볼륨 백업 점검이 2026-12-25다.
 
 ## 목적과 범위
 
-Bastion 인스턴스(`10.20.0.45`)에 PostgreSQL을 설치하고 역할, 서비스 DB, Tailscale, Datadog 호스트 Agent를 구성한다. 인스턴스를 의도적으로 재생성하면 이 문서의 절차를 처음부터 다시 수행한다.
+Bastion 인스턴스(`10.20.0.45`)에 PostgreSQL을 설치하고 역할, 서비스 DB, Tailscale, Datadog 호스트 Agent, 볼륨 백업 점검을 구성한다. 인스턴스를 의도적으로 재생성하면 이 문서의 절차를 처음부터 다시 수행한다.
 
 ## 사전 조건
 
@@ -349,6 +349,68 @@ EOF
       sudo systemctl restart datadog-agent'
 ```
 
+### 10. 볼륨 백업 점검
+
+최신 정기 볼륨 백업의 나이를 15분마다 Datadog으로 보낸다. 호스트는 `terraform/backup.tf`의 권한으로 백업 목록만 조회한다. OCI API 키를 호스트에 두지 않는다.
+
+저장소 루트에서 스크립트를 호스트로 보낸다.
+
+```bash
+ssh -i ~/.ssh/squarek8s ubuntu@$(cd terraform && terraform output -raw bastion_public_ip) \
+  'sudo install -m 755 /dev/stdin /usr/local/bin/postgres-backup-age' < scripts/postgres-backup-age.sh
+```
+
+호스트에서 OCI CLI와 timer를 설치한다.
+
+```bash
+sudo apt-get install -y python3-venv
+sudo python3 -m venv /opt/oci-cli
+sudo /opt/oci-cli/bin/pip install 'oci-cli==3.99.1'
+sudo ln -sfn /opt/oci-cli/bin/oci /usr/local/bin/oci
+
+sudo tee /etc/systemd/system/postgres-backup-age.service >/dev/null <<'EOF'
+[Unit]
+Description=Report PostgreSQL volume backup age to Datadog
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+TimeoutStartSec=5min
+ExecStart=/usr/local/bin/postgres-backup-age
+EOF
+
+sudo tee /etc/systemd/system/postgres-backup-age.timer >/dev/null <<'EOF'
+[Unit]
+Description=Report PostgreSQL volume backup age every 15 minutes
+
+[Timer]
+OnCalendar=*:0/15
+
+[Install]
+WantedBy=timers.target
+EOF
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now postgres-backup-age.timer
+sudo systemctl start postgres-backup-age.service
+journalctl -u postgres-backup-age.service -n 5 --no-pager
+```
+
+인스턴스를 새로 만들면 `terraform apply` 뒤 권한이 적용되기까지 몇 분 걸릴 수 있다. 로그에 `latest scheduled backup`이 나오고 Datadog에 `squarek8s.postgres.backup_age_seconds`가 들어오면 정상이다. Agent가 꺼져 있어도 로그에는 오류가 나오지 않는다.
+
+점검은 구획의 모든 정기 볼륨 백업 중 최신 하나를 본다. 다른 볼륨에도 백업 정책을 붙이면 PostgreSQL 백업이 멈춰도 알 수 없으므로, 그때는 스크립트가 볼륨을 구분하도록 고친다.
+
+Datadog 모니터 `[squarek8s] PostgreSQL 볼륨 백업 30시간 초과 또는 점검 중단`이 이 지표를 본다. 모니터는 Git 밖에서 관리한다. 예약 백업은 몇 시간 늦게 시작할 수 있으므로 하루 주기에 6시간을 더한 값을 기준으로 쓴다. 다시 만들 때는 다음 값을 쓴다.
+
+| 항목 | 값 |
+|---|---|
+| 쿼리 | `max(last_1h):max:squarek8s.postgres.backup_age_seconds{*} > 108000` |
+| 옵션 | `on_missing_data: show_and_notify_no_data`, `require_full_window: false` |
+| 메시지 | 이메일 규칙은 데이터 없음을 보내지 않으므로 메시지의 `is_no_data` 구간에 수신자를 직접 적는다 |
+| 태그 | `notification:critical_email`, `scope:squarek8s` |
+
 ## 검증
 
 호스트에서 확인한다.
@@ -389,6 +451,7 @@ PGPASSWORD=$(security find-generic-password -a square_admin -s squarek8s-postgre
 - ArgoCD 앱이 모두 `Synced/Healthy`다.
 - notification-backend 파드가 Ready다.
 - 호스트의 `sudo datadog-agent status`에서 postgres 체크가 `[OK]`다.
+- `systemctl list-timers postgres-backup-age.timer`에 다음 실행 시각이 나온다.
 
 ## 관련 문서
 
