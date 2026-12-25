@@ -1,4 +1,3 @@
-replicas: 0
 image:
   version: "595db2ae"
 resources:
