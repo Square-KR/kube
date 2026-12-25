@@ -83,7 +83,7 @@ oci bv volume delete "${OCI[@]}" --volume-id "$TEST_VOL" --force --wait-for-stat
 
 ### 2. 논리 백업
 
-DB 호스트가 매시간 모든 서비스 DB를 덤프해 `squarek8s-postgres-dumps` 버킷에 30일 보관한다. 설정은 [PostgreSQL 설치 런북](postgresql-install.md#11-매시간-덤프)에 있다. 볼륨 백업보다 최근 데이터가 필요하면 이 덤프를 쓴다. 그날의 덤프 목록을 보고 시각을 고른다. 시각은 UTC다.
+DB 호스트가 매시간 모든 서비스 DB를 덤프해 `squarek8s-postgres-dumps` 버킷에 30일 보관한다. 설정은 [PostgreSQL 설치 런북](postgresql-install.md#11-매시간-덤프)에 있다. 볼륨 백업보다 최근 데이터가 필요하면 이 덤프를 쓴다. 그날의 덤프 목록을 보고 시각을 고른다. 시각은 UTC다. 사고가 나기 전이면서 이번 복원으로 디렉터리나 DB 이름을 바꾸기 전에 만든 덤프만 고른다. 덤프는 복원하는 동안에도 매시간 생기므로, 그 뒤의 덤프에는 되돌린 옛 데이터가 들어 있다.
 
 ```bash
 cd terraform
@@ -136,13 +136,7 @@ DB 호스트와 볼륨을 모두 잃었을 때 매시간 덤프로 모든 DB를 
 
 4. `globals.sql`에는 비밀번호가 없다. `sudo -u postgres psql`에서 역할마다 `\password <role>`로 SSM에 있는 기존 값을 넣는다. `square_admin`의 비밀번호는 macOS 키체인에 있다.
 5. DB마다 위의 `pg_restore` 명령으로 `<db>_restore`를 만든다. 이어서 [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)의 4단계와 5단계를 수행한다.
-6. DB마다 [서비스별 재개 준비](#서비스별-재개-준비)를 `<db>_restore`에서 마친다. `_broken` DB가 없으므로 옮길 행은 없다. `domain_prod`는 정지 SQL을 실행하기 전에 이미 정지돼 있던 작업과 주문 유형을 적어 두고, 재개할 때 그 항목은 그대로 둔다.
-
-   ```sql
-   SELECT job_name FROM job_controls WHERE paused;
-   SELECT * FROM order_types;
-   ```
-
+6. DB마다 [서비스별 재개 준비](#서비스별-재개-준비)를 `<db>_restore`에서 마친다. `_broken` DB가 없으므로 옮길 행은 없다.
 7. DB마다 이름을 바꾼다.
 
    ```bash
@@ -225,7 +219,14 @@ UPDATE diaries SET deleted_at = now() - interval '23 days' WHERE deleted_at < no
 DELETE FROM pgboss.job WHERE name = 'push.send' AND state IN ('created', 'retry', 'active');
 ```
 
-`domain_prod`에서 실행한다. 작업 이름은 `domain-backend` 저장소의 `ControllableJob` 구현과 같아야 한다.
+`domain_prod`에서 실행한다. 먼저 이미 정지돼 있던 작업과 주문 유형을 적어 두고, 재개할 때 그 항목은 그대로 둔다.
+
+```sql
+SELECT job_name FROM job_controls WHERE paused;
+SELECT * FROM order_types;
+```
+
+이어서 모두 정지한다. 작업 이름은 `domain-backend` 저장소의 `ControllableJob` 구현과 같아야 한다.
 
 ```sql
 INSERT INTO job_controls (job_name, paused, updated_at)
@@ -240,7 +241,18 @@ ON CONFLICT (job_name) DO UPDATE SET paused = true, updated_at = now();
 UPDATE order_types SET paused = true, updated_at = now();
 ```
 
-`domain-backend`를 열기 직전에 이름이 `domain_prod`인 DB에서 다시 확인한다. `paused_jobs`가 15이고 `open_order_types`가 0이 아니면 열지 않는다. 다른 사본에 정지 SQL을 실행한 것이다.
+서비스를 열기 직전에, 이름을 바꾼 뒤의 운영 DB에서 다시 확인한다. 값이 다르면 다른 사본에 SQL을 실행한 것이므로 서비스를 열지 않는다.
+
+`potato_diary`에서는 `overdue`가 0이어야 한다.
+
+```sql
+SELECT (SELECT count(*) FROM uploads WHERE delete_after < now() + interval '6 days')
+     + (SELECT count(*) FROM "user" WHERE deleted_at < now() - interval '24 days')
+     + (SELECT count(*) FROM diaries WHERE deleted_at < now() - interval '24 days')
+     + (SELECT count(*) FROM pgboss.job WHERE name = 'push.send' AND state IN ('created', 'retry', 'active')) AS overdue;
+```
+
+`domain_prod`에서는 `paused_jobs`가 15이고 `open_order_types`가 0이어야 한다.
 
 ```sql
 SELECT (SELECT count(*) FROM job_controls WHERE paused) AS paused_jobs,
@@ -291,7 +303,7 @@ SELECT (SELECT count(*) FROM job_controls WHERE paused) AS paused_jobs,
 5. DB마다 재개 준비를 마친다. DB마다 한 가지 방법만 따른다.
 
    - 볼륨 백업 시각의 데이터를 그대로 쓰면 [서비스별 재개 준비](#서비스별-재개-준비)를 운영의 `<db>`에서 마친다.
-   - 더 최근 데이터가 필요하면 [논리 백업](#2-논리-백업)대로 매시간 덤프를 받아 [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)의 3단계부터 8단계까지 수행한다. 재개 준비는 이름을 바꾸기 전에 `<db>_restore`에서 마친다.
+   - 더 최근 데이터가 필요하면 [논리 백업](#2-논리-백업)대로 3단계의 교체보다 먼저 만든 덤프를 받아 [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)의 3단계부터 8단계까지 수행한다. 재개 준비는 이름을 바꾸기 전에 `<db>_restore`에서 마친다.
 
    두 방법 모두 재개 준비의 `_broken` DB를 `main.old_<시각>`의 `<db>`로 바꿔 읽는다. 이전 데이터를 보려면 [백업 내용 검증](#1-백업-내용-검증)의 임시 인스턴스 명령에서 `D`를 `/var/lib/postgresql/16/main.old_<시각>`으로 바꾸고 `postmaster.pid`를 지우는 줄을 빼서 띄운다. 경로를 운영 `main`으로 잘못 쓴 채 이 파일을 지우면 운영 PostgreSQL이 꺼진다. 확인을 마치면 멈춘다.
 
