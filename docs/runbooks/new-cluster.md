@@ -65,7 +65,7 @@ kubectl get nodes
 
 Terraform과 ArgoCD는 DB 역할, 스키마, SSM 값을 만들지 않는다.
 
-[PostgreSQL 설치 런북](postgresql-install.md)의 설치, 튜닝, 역할, Tailscale 단계를 수행한다. 서비스 DB는 [서비스 DB 추가 런북](postgresql-service-db.md)으로 만든다. 기존 데이터가 있으면 애플리케이션을 배포하기 전에 복원한다. 복원 방법은 [PostgreSQL 백업과 복원 런북](postgresql-backup.md)에 있다.
+[PostgreSQL 설치 런북](postgresql-install.md)의 설치, 튜닝, 역할, Tailscale 단계를 수행한다. 서비스 DB는 [서비스 DB 추가 런북](postgresql-service-db.md)으로 만든다. 기존 데이터가 있으면 서비스 DB를 만들지 않고, 애플리케이션을 배포하기 전에 [새 호스트에 복원](postgresql-backup.md#새-호스트에-복원)을 수행한다.
 
 ### 4. GitOps 부트스트랩
 

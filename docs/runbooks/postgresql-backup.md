@@ -127,7 +127,7 @@ sudo -u postgres psql -c 'CREATE DATABASE <db>_restore OWNER <role>' \
 DB 호스트와 볼륨을 모두 잃었을 때 매시간 덤프로 모든 DB를 복원한다. 이전 DB가 없으므로 덤프 이후의 쓰기는 되찾을 수 없다.
 
 1. [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)의 1단계대로 서비스 다섯 개를 모두 멈춘다. 하나라도 켜져 있으면 DB가 생기는 순간 연결해 지난 작업을 다시 실행한다.
-2. [PostgreSQL 설치 런북](postgresql-install.md)의 1단계부터 5단계까지 수행한다. 6단계는 다음 단계의 `globals.sql`이 대신한다. 서비스 DB를 미리 만들면 이름을 바꿀 수 없다.
+2. `terraform plan`을 확인하고 apply해 호스트와 볼륨을 만든다. 그다음 [PostgreSQL 설치 런북](postgresql-install.md)의 1단계부터 5단계까지 수행한다. 6단계는 다음 단계의 `globals.sql`이 대신한다. 서비스 DB를 미리 만들면 이름을 바꿀 수 없다.
 3. 같은 시각의 `globals.sql`과 모든 `<db>.dump`를 호스트로 보내고 역할을 만든다. `postgres` 역할이 이미 있다는 오류만 나와야 한다.
 
    ```bash
@@ -240,6 +240,13 @@ ON CONFLICT (job_name) DO UPDATE SET paused = true, updated_at = now();
 UPDATE order_types SET paused = true, updated_at = now();
 ```
 
+`domain-backend`를 열기 직전에 이름이 `domain_prod`인 DB에서 다시 확인한다. `paused_jobs`가 15이고 `open_order_types`가 0이 아니면 열지 않는다. 다른 사본에 정지 SQL을 실행한 것이다.
+
+```sql
+SELECT (SELECT count(*) FROM job_controls WHERE paused) AS paused_jobs,
+       (SELECT count(*) FROM order_types WHERE NOT paused) AS open_order_types;
+```
+
 ### 4. 운영 볼륨 복원
 
 운영에서는 미검증이다. 디렉터리 교체와 되돌리기 명령은 로컬 PostgreSQL 16에서만 확인한 상태다.
@@ -281,13 +288,19 @@ UPDATE order_types SET paused = true, updated_at = now();
      && echo '되돌리기 완료'
    ```
 
-5. 볼륨 백업보다 최근 데이터가 필요하면 DB마다 [매시간 덤프](#2-논리-백업)를 받아 [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)의 3단계부터 8단계까지 수행한다. 이때 생기는 `_broken` DB는 볼륨 백업의 사본이다. 필요하지 않으면 DB마다 [서비스별 재개 준비](#서비스별-재개-준비)만 마친다. 그다음 서비스를 하나씩 연다. 그 절의 `<db>_restore`는 운영의 `<db>`로, `_broken` DB는 `main.old_<시각>`의 `<db>`로 바꿔 읽는다. 이전 데이터를 보려면 [백업 내용 검증](#1-백업-내용-검증)의 임시 인스턴스 명령에서 `D`를 `/var/lib/postgresql/16/main.old_<시각>`으로 바꾸고 `postmaster.pid`를 지우는 줄을 빼서 띄운다. 경로를 운영 `main`으로 잘못 쓴 채 이 파일을 지우면 운영 PostgreSQL이 꺼진다. 확인을 마치면 멈춘다.
+5. DB마다 재개 준비를 마친다. DB마다 한 가지 방법만 따른다.
+
+   - 볼륨 백업 시각의 데이터를 그대로 쓰면 [서비스별 재개 준비](#서비스별-재개-준비)를 운영의 `<db>`에서 마친다.
+   - 더 최근 데이터가 필요하면 [논리 백업](#2-논리-백업)대로 매시간 덤프를 받아 [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)의 3단계부터 8단계까지 수행한다. 재개 준비는 이름을 바꾸기 전에 `<db>_restore`에서 마친다.
+
+   두 방법 모두 재개 준비의 `_broken` DB를 `main.old_<시각>`의 `<db>`로 바꿔 읽는다. 이전 데이터를 보려면 [백업 내용 검증](#1-백업-내용-검증)의 임시 인스턴스 명령에서 `D`를 `/var/lib/postgresql/16/main.old_<시각>`으로 바꾸고 `postmaster.pid`를 지우는 줄을 빼서 띄운다. 경로를 운영 `main`으로 잘못 쓴 채 이 파일을 지우면 운영 PostgreSQL이 꺼진다. 확인을 마치면 멈춘다.
 
    ```bash
    sudo -u postgres /usr/lib/postgresql/16/bin/pg_ctl -D /var/lib/postgresql/16/main.old_<시각> -m fast -w stop
    ```
 
-6. [백업 내용 검증](#1-백업-내용-검증)의 볼륨 마운트 해제와 시험 볼륨 삭제를 수행한다. `main.old_<시각>`은 다음 정기 백업을 확인하고 필요한 행을 모두 옮긴 뒤 지운다.
+6. 서비스를 하나씩 열고 readiness와 읽기, 쓰기를 확인한다.
+7. [백업 내용 검증](#1-백업-내용-검증)의 볼륨 마운트 해제와 시험 볼륨 삭제를 수행한다. `main.old_<시각>`은 다음 정기 백업을 확인하고 필요한 행을 모두 옮긴 뒤 지운다.
 
 `교체 완료`가 나오지 않으면 `ls /var/lib/postgresql/16`으로 멈춘 곳을 찾는다.
 
