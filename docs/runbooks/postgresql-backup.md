@@ -94,14 +94,16 @@ ls -l ./*.dump
 
 `-e plpgsql`은 `pg_stat_statements`를, `-N datadog`은 모니터링 함수를 뺀다. 서비스 역할은 두 객체를 만들 수 없어서 덤프에 있으면 복원이 실패한다. `-b`가 없으면 `-e` 때문에 large object가 오류 없이 빠진다. `plpgsql`과 `pg_stat_statements` 외의 확장을 쓰는 DB는 그 확장도 `-e`로 추가한다.
 
-백업 파일을 인스턴스 밖의 안전한 저장소로 옮긴다. 백업 파일을 복원할 때는 [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)를 따르되 임시 인스턴스를 띄우지 않는다. 3단계의 `pg_dump` 줄은 다음 명령으로 바꾼다. `postgres` 사용자는 `/home/ubuntu`를 읽을 수 없으므로 `cat`은 `sudo` 없이 실행한다.
+백업 파일을 인스턴스 밖의 안전한 저장소로 옮긴다. 백업 파일을 복원할 때는 [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)를 따르되 임시 인스턴스를 띄우지 않는다. 3단계에서는 다음 명령을 실행한다. `postgres` 사용자는 `/home/ubuntu`를 읽을 수 없으므로 파일을 표준 입력으로 넘긴다. `cat`으로 넘기면 복원이 성공해도 `SIGPIPE` 때문에 실패로 끝난다.
 
 ```bash
-cat <db>.dump \
-  | sudo -u postgres pg_restore --exit-on-error --single-transaction --no-owner --role=<role> -d <db>_restore
+sudo -u postgres psql -c 'CREATE DATABASE <db>_restore OWNER <role>' \
+  && sudo -u postgres pg_restore --exit-on-error --single-transaction --no-owner --role=<role> -d <db>_restore < <db>.dump \
+  && sudo -u postgres vacuumdb --analyze-only -d <db>_restore \
+  && echo '<db>_restore 복원 완료'
 ```
 
-새 호스트에서는 [서비스 DB 추가 런북](postgresql-service-db.md)으로 역할을 먼저 만든다. 이름을 바꿀 때는 이전 DB가 없으므로 `<db>_restore`를 `<db>`로 바꾸는 문장만 실행한다.
+새 호스트에서는 역할만 먼저 만든다. [Datadog DBM 역할](postgresql-install.md#7-datadog-dbm-역할) 단계의 `CREATE ROLE square_datadog`, `\password`, `GRANT pg_monitor`와 [서비스 DB 추가 런북](postgresql-service-db.md) 1단계의 `CREATE ROLE`, `\password`를 실행한다. `square_datadog`이 없으면 덤프의 권한 문장이 실패한다. 같은 이름의 DB가 있으면 이름을 바꿀 수 없으므로 `CREATE DATABASE`는 실행하지 않는다. 이름을 바꿀 때는 이전 DB가 없으므로 `<db>_restore`를 `<db>`로 바꾸는 문장만 실행한다.
 
 ### 3. 서비스 DB 하나 되돌리기
 
@@ -115,13 +117,14 @@ cat <db>.dump \
 
    ```bash
    set -o pipefail
-   sudo -u postgres psql -c 'CREATE DATABASE <db>_restore OWNER <role>'
-   sudo -u postgres pg_dump -h /tmp/pgrestore-sock -p 5433 -Fc -b -e plpgsql -N datadog <db> \
-     | sudo -u postgres pg_restore --exit-on-error --single-transaction --no-owner --role=<role> -d <db>_restore
-   sudo -u postgres vacuumdb --analyze-only -d <db>_restore
+   sudo -u postgres psql -c 'CREATE DATABASE <db>_restore OWNER <role>' \
+     && sudo -u postgres pg_dump -h /tmp/pgrestore-sock -p 5433 -Fc -b -e plpgsql -N datadog <db> \
+     | sudo -u postgres pg_restore --exit-on-error --single-transaction --no-owner --role=<role> -d <db>_restore \
+     && sudo -u postgres vacuumdb --analyze-only -d <db>_restore \
+     && echo '<db>_restore 복원 완료'
    ```
 
-   덤프에는 쿼리 계획에 쓰는 통계가 들어가지 않아 `vacuumdb`로 다시 만든다.
+   `복원 완료`가 나오지 않으면 `<db>_restore`가 비어 있을 수 있다. 다음 단계로 가지 않고 `<db>_restore`를 지운 뒤 원인을 찾는다. 덤프에는 쿼리 계획에 쓰는 통계가 들어가지 않아 `vacuumdb`로 다시 만든다.
 
 4. 덤프에는 DB 접속 권한과 `ALTER DATABASE ... SET` 설정이 들어가지 않는다. `garm`이면 다른 역할의 접속을 막는다.
 
@@ -143,7 +146,7 @@ cat <db>.dump \
    COMMIT;
    ```
 
-9. `replicas`를 원래 값으로 커밋한다. 서비스의 readiness와 읽기, 쓰기를 확인한다.
+9. `replicas`를 원래 값으로 커밋한다. `garm`은 ArgoCD에서 다시 수동으로 sync한다. 서비스의 readiness와 읽기, 쓰기를 확인한다.
 10. [백업 내용 검증](#1-백업-내용-검증)의 임시 인스턴스 정리와 시험 볼륨 삭제를 수행한다.
 
 막히면 상태를 보고 다음과 같이 이어간다.
@@ -152,7 +155,7 @@ cat <db>.dump \
 |---|---|---|
 | `<db>_restore`가 이미 있다 | 끝나지 않은 이전 시도가 남긴 DB다 | 내용을 확인하고 지운 뒤 3단계부터 다시 한다 |
 | 이름을 바꿀 때 `is being accessed by other users`가 나온다 | 두 DB의 이름이 그대로다 | `pg_stat_activity`에서 남은 접속을 찾아 없앤 뒤 8단계를 다시 한다 |
-| 되돌린 DB의 데이터가 맞지 않다 | `<db>_broken_<시각>`에 이전 데이터가 있다 | 10단계로 임시 인스턴스와 시험 볼륨을 정리하고 다른 백업으로 1단계부터 다시 한다. 정리하지 않으면 이전 백업을 다시 복사한다 |
+| 되돌린 DB의 데이터가 맞지 않다 | `<db>_broken_<시각>`에 이전 데이터가 있다 | 10단계로 임시 인스턴스와 시험 볼륨을 정리하고 다른 백업으로 1단계부터 다시 한다. 정리하지 않으면 이전 백업을 다시 복사한다. 사고 직전 데이터는 처음 만든 `_broken` DB에만 있다. 탈퇴, 삭제, 작업 상태는 그 DB에서 찾는다 |
 
 #### 서비스별 재개 준비
 
