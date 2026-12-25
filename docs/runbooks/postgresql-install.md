@@ -398,14 +398,17 @@ sudo systemctl start postgres-backup-age.service
 journalctl -u postgres-backup-age.service -n 5 --no-pager
 ```
 
-인스턴스를 새로 만들면 `terraform apply` 뒤 권한이 적용되기까지 몇 분 걸릴 수 있다. 로그에 `latest scheduled backup`이 나오면 정상이다.
+인스턴스를 새로 만들면 `terraform apply` 뒤 권한이 적용되기까지 몇 분 걸릴 수 있다. 로그에 `latest scheduled backup`이 나오고 Datadog에 `squarek8s.postgres.backup_age_seconds`가 들어오면 정상이다. Agent가 꺼져 있어도 로그에는 오류가 나오지 않는다.
+
+점검은 구획의 모든 정기 볼륨 백업 중 최신 하나를 본다. 다른 볼륨에도 백업 정책을 붙이면 PostgreSQL 백업이 멈춰도 알 수 없으므로, 그때는 스크립트가 볼륨을 구분하도록 고친다.
 
 Datadog 모니터 `[squarek8s] PostgreSQL 볼륨 백업 30시간 초과 또는 점검 중단`이 이 지표를 본다. 모니터는 Git 밖에서 관리한다. 예약 백업은 몇 시간 늦게 시작할 수 있으므로 하루 주기에 6시간을 더한 값을 기준으로 쓴다. 다시 만들 때는 다음 값을 쓴다.
 
 | 항목 | 값 |
 |---|---|
-| 쿼리 | `max(last_30m):max:squarek8s.postgres.backup_age_seconds{*} > 108000` |
-| 데이터 없음 | 알림. 이메일 규칙은 데이터 없음을 보내지 않으므로 메시지의 `is_no_data` 구간에 수신자를 직접 적는다 |
+| 쿼리 | `max(last_1h):max:squarek8s.postgres.backup_age_seconds{*} > 108000` |
+| 옵션 | `on_missing_data: show_and_notify_no_data`, `require_full_window: false` |
+| 메시지 | 이메일 규칙은 데이터 없음을 보내지 않으므로 메시지의 `is_no_data` 구간에 수신자를 직접 적는다 |
 | 태그 | `notification:critical_email`, `scope:squarek8s` |
 
 ## 검증
