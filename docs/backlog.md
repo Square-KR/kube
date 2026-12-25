@@ -10,6 +10,7 @@
 | 중간 | prod honami 단일 레플리카 | replicas 1이라 노드 drain 때 약 1분 503이 난다. replicas 2와 노드별 분산을 검토한다. 새 노드의 이미지 pull 시간도 영향을 준다 | [OKE 1.37 업그레이드와 시스템 컴포넌트 정리](incidents/2026-11-19-oke-1.37-upgrade.md) |
 | 중간 | cert-manager 1.22 | 1.21.3이 지원하는 Kubernetes는 1.33부터 1.36까지다. 1.37을 지원 목록에 올린 1.22가 나오면 올린다 | [OKE 1.37 업그레이드와 시스템 컴포넌트 정리](incidents/2026-11-19-oke-1.37-upgrade.md) |
 | 중간 | OCI 보안 목록 잔여 규칙 | Cloud Controller가 예전에 추가한 NodePort 규칙(worker ingress 3건, public egress 3건)이 남아 있다. `terraform/main.tf`의 `ignore_changes`를 빼고 plan으로 삭제 범위를 확인한 뒤 정리한다 | [저장소와 클러스터 정리](incidents/2026-11-19-repo-and-cluster-cleanup.md) |
+| 중간 | 덤프 만료 확인 | `squarek8s-postgres-dumps`의 30일 만료 규칙이 실제로 지우는지 확인하지 않았다. 2027-01-26 이후 가장 오래된 덤프가 30일 안팎인지 목록으로 확인한다 | [PostgreSQL 백업과 복원 런북](runbooks/postgresql-backup.md#2-논리-백업) |
 | 낮음 | SELinux 모드 불일치 | 워커의 `/etc/selinux/config`는 `enforcing`인데 런타임은 `Permissive`다. Enforcing 전환은 hostPath를 쓰는 모든 워크로드를 검증한 뒤에 한다 | [워커 노드 DiskPressure](incidents/2026-09-10-disk-pressure.md) |
 | 낮음 | ArgoCD admin 계정 | `argocd-initial-admin-secret`이 남아 있고 admin 계정을 그대로 쓴다 | [시크릿 자동 재시작 실패, 노드 CPU 포화, 시스템 구성 정리](incidents/2026-11-19-gitops-drift-and-node-cpu.md) |
 | 낮음 | ClusterSecretStore 범위 | `aws-ssm`을 모든 네임스페이스가 쓸 수 있다 | [시크릿 자동 재시작 실패, 노드 CPU 포화, 시스템 구성 정리](incidents/2026-11-19-gitops-drift-and-node-cpu.md) |

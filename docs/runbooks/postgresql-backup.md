@@ -1,6 +1,6 @@
 # PostgreSQL 백업과 복원
 
-마지막 검증일은 2026-12-25이고, 검증한 대상은 볼륨 백업 정책, 별도 볼륨으로 복원한 백업 내용, 서비스 DB 하나를 되돌리는 DB 단계다. 운영에서 서비스를 멈추고 다시 여는 단계와 운영 볼륨 교체 복원은 미검증이다.
+마지막 검증일은 2026-12-25이고, 검증한 대상은 볼륨 백업 정책, 별도 볼륨으로 복원한 백업 내용, 서비스 DB 하나를 되돌리는 DB 단계, 매시간 덤프로 빈 서버에 모든 DB를 복원하는 단계다. 운영에서 서비스를 멈추고 다시 여는 단계와 운영 볼륨 교체 복원은 미검증이다.
 
 ## 절차
 
@@ -83,6 +83,21 @@ oci bv volume delete "${OCI[@]}" --volume-id "$TEST_VOL" --force --wait-for-stat
 
 ### 2. 논리 백업
 
+DB 호스트가 매시간 모든 서비스 DB를 덤프해 `squarek8s-postgres-dumps` 버킷에 30일 보관한다. 설정은 [PostgreSQL 설치 런북](postgresql-install.md#11-매시간-덤프)에 있다. 볼륨 백업보다 최근 데이터가 필요하면 이 덤프를 쓴다. 그날의 덤프 목록을 보고 시각을 고른다. 시각은 UTC다.
+
+```bash
+cd terraform
+OS=(--profile k8s-tf --region ap-seoul-1 --bucket-name squarek8s-postgres-dumps)
+oci os object list "${OS[@]}" --all --prefix <YYYYMMDD> --query 'data[].{name:name,size:size}' --output table
+```
+
+고른 덤프를 노트북에 저장하지 않고 DB 호스트의 홈 디렉터리로 바로 보낸다.
+
+```bash
+oci os object get "${OS[@]}" --name <시각>/<db>.dump --file - \
+  | ssh -i ~/.ssh/squarek8s ubuntu@$(terraform output -raw bastion_public_ip) 'umask 077; cat > <db>.dump'
+```
+
 인프라를 제거하기 전에는 모든 서비스 DB를 `pg_dump`로 백업한다. 대상 DB는 PostgreSQL에서 직접 조회한다.
 
 ```bash
@@ -94,7 +109,9 @@ ls -l ./*.dump
 
 `-e plpgsql`은 `pg_stat_statements`를, `-N datadog`은 모니터링 함수를 뺀다. 서비스 역할은 두 객체를 만들 수 없어서 덤프에 있으면 복원이 실패한다. `-b`가 없으면 `-e` 때문에 large object가 오류 없이 빠진다. `plpgsql`과 `pg_stat_statements` 외의 확장을 쓰는 DB는 그 확장도 `-e`로 추가한다.
 
-백업 파일을 인스턴스 밖의 안전한 저장소로 옮긴다. 백업 파일을 복원할 때는 [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)를 따르되 임시 인스턴스를 띄우지 않는다. 3단계에서는 다음 명령을 실행한다. `postgres` 사용자는 `/home/ubuntu`를 읽을 수 없으므로 파일을 표준 입력으로 넘긴다. `cat`으로 넘기면 복원이 성공해도 `SIGPIPE` 때문에 실패로 끝난다.
+백업 파일을 인스턴스 밖의 안전한 저장소로 옮긴다.
+
+백업 파일을 복원할 때는 [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)를 따르되 임시 인스턴스를 띄우지 않는다. 그 절의 2단계와 10단계, 6단계의 임시 인스턴스 비교는 건너뛰고, 끝나면 호스트의 백업 파일을 지운다. 3단계에서는 다음 명령을 실행한다. `postgres` 사용자는 `/home/ubuntu`를 읽을 수 없으므로 파일을 표준 입력으로 넘긴다. `cat`으로 넘기면 복원이 성공해도 `SIGPIPE` 때문에 실패로 끝난다.
 
 ```bash
 sudo -u postgres psql -c 'CREATE DATABASE <db>_restore OWNER <role>' \
@@ -103,11 +120,18 @@ sudo -u postgres psql -c 'CREATE DATABASE <db>_restore OWNER <role>' \
   && echo '<db>_restore 복원 완료'
 ```
 
-새 호스트에서는 역할만 먼저 만든다. [Datadog DBM 역할](postgresql-install.md#7-datadog-dbm-역할) 단계의 `CREATE ROLE square_datadog`, `\password`, `GRANT pg_monitor`와 [서비스 DB 추가 런북](postgresql-service-db.md) 1단계의 `CREATE ROLE`, `\password`를 실행한다. 비밀번호는 SSM에 있는 기존 값을 넣는다. `square_datadog`이 없으면 덤프의 권한 문장이 실패한다. 같은 이름의 DB가 있으면 이름을 바꿀 수 없으므로 `CREATE DATABASE`는 실행하지 않는다. 이름을 바꿀 때는 이전 DB가 없으므로 `<db>_restore`를 `<db>`로 바꾸는 문장만 실행한다.
+새 호스트에서는 다음 순서로 복원한다.
+
+1. 매시간 덤프의 `globals.sql`을 받아 `sudo -u postgres psql < globals.sql`로 역할을 만든다. `postgres` 역할이 이미 있다는 오류는 무시한다.
+2. `globals.sql`에는 비밀번호가 없다. 역할마다 `\password`로 SSM에 있는 기존 값을 넣는다. `square_admin`의 비밀번호는 macOS 키체인에 있다.
+3. DB마다 위 복원 명령을 실행한다. 같은 이름의 DB가 있으면 이름을 바꿀 수 없으므로 `<db>`를 먼저 만들지 않는다.
+4. 이전 DB가 없으므로 이름을 바꿀 때는 `<db>_restore`를 `<db>`로 바꾸는 문장만 실행한다.
+
+`globals.sql`이 없으면 [Datadog DBM 역할](postgresql-install.md#7-datadog-dbm-역할) 단계의 `CREATE ROLE square_datadog`, `GRANT pg_monitor`와 [서비스 DB 추가 런북](postgresql-service-db.md) 1단계의 `CREATE ROLE`로 역할을 만든다. `square_datadog`이 없으면 덤프의 권한 문장이 실패한다.
 
 ### 3. 서비스 DB 하나 되돌리기
 
-다른 서비스 DB를 멈추지 않고 DB 하나만 볼륨 백업 시각으로 되돌린다. 백업 시각 이후의 쓰기는 새 DB에 없다. 이전 DB는 `<db>_broken_<시각>`으로 남는다.
+다른 서비스 DB를 멈추지 않고 DB 하나만 볼륨 백업 시각으로 되돌린다. 더 최근 시각이 필요하면 [매시간 덤프](#2-논리-백업)를 쓴다. 백업 시각 이후의 쓰기는 새 DB에 없다. 이전 DB는 `<db>_broken_<시각>`으로 남는다.
 
 서비스를 먼저 멈춘다. 네 서비스는 기동할 때 마이그레이션을 실행하고, `potato-diary`와 `domain-backend`는 DB에 저장된 예약 작업을 이어서 처리한다. 서비스를 켠 채 되돌리면 지금 쓰는 사진을 지우거나 이미 처리한 작업을 다시 실행한다.
 
