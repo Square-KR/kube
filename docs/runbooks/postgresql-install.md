@@ -217,7 +217,7 @@ CREATE ROLE square_admin LOGIN SUPERUSER;
 security add-generic-password -a square_admin -s squarek8s-postgresql -w
 ```
 
-다음 단계로 넘어가기 전에 [서비스 DB 추가 런북](postgresql-service-db.md)으로 서비스 DB와 역할을 하나 이상 만든다. [Datadog DBM 역할](#7-datadog-dbm-역할) 단계와 [Datadog 호스트 Agent](#9-datadog-호스트-agent) 단계에 서비스 DB가 필요하다.
+다음 단계로 넘어가기 전에 [서비스 DB 추가 런북](postgresql-service-db.md)으로 서비스 DB와 역할을 하나 이상 만든다. 이때 그 런북의 3단계와 4단계는 건너뛴다. 두 단계의 일은 아래 7단계와 9단계에서 한다. [Datadog DBM 역할](#7-datadog-dbm-역할) 단계와 [Datadog 호스트 Agent](#9-datadog-호스트-agent) 단계에 서비스 DB가 필요하다.
 
 ### 7. Datadog DBM 역할
 
