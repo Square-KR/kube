@@ -2,7 +2,6 @@ port: 8080
 healthCheck:
   liveness: /actuator/health
   readiness: /actuator/health
-replicas: 0
 image:
   version: "c7205593"
 resources:
