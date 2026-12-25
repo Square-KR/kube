@@ -11,7 +11,8 @@ OCI OKE와 ArgoCD App-of-Apps로 운영하는 Kubernetes GitOps 저장소다. �
 | 리전 | OCI `ap-seoul-1`, AWS SSM은 `ap-northeast-2` |
 | OKE | Basic Cluster, Kubernetes `v1.37.1`, Flannel Overlay |
 | 워커 | `VM.Standard.A1.Flex` 2대. 각 노드는 1 OCPU, 8 GiB 메모리, 부트 볼륨 50 GB 120 VPU이고 루트 파일시스템은 약 30 GiB다 |
-| 워커 로그 보존 | `/var/log/messages`가 쌓이면 작은 루트 파일시스템에 DiskPressure가 난다. `terraform/worker-init.sh`가 node pool user_data로 보존 정책을 설치한다. 실행 중인 노드에는 `sudo bash -s -- --logs-only < terraform/worker-init.sh`로 적용한다. 배경은 [워커 노드 DiskPressure 기록](docs/incidents/2026-09-10-disk-pressure.md)에 있다 |
+| 워커 로그 보존 | `/var/log/messages`가 쌓이면 작은 루트 파일시스템에 DiskPressure가 난다. `terraform/worker-init.sh`가 node pool user_data로 보존 정책을 설치한다. 실행 중인 노드에는 `sudo bash -s -- --settings-only < terraform/worker-init.sh`로 적용한다. 배경은 [워커 노드 DiskPressure 기록](docs/incidents/2026-09-10-disk-pressure.md)에 있다 |
+| 워커 이미지 정리 | 루트 파일시스템 사용률이 70%를 넘으면 kubelet이 쓰지 않는 이미지를 60%까지 지운다. 워커 로그 보존과 같은 스크립트로 설치하고 적용한다. 적용할 때 kubelet이 재시작한다. 배경은 [워커 노드 이미지 정리](docs/incidents/2026-12-25-worker-image-cleanup.md)에 있다 |
 | 네트워크 | VCN `10.20.0.0/16`, public subnet `10.20.0.0/24`, worker subnet `10.20.1.0/24`, Pod `10.244.0.0/16`, Service `10.96.0.0/16` |
 | Bastion과 PostgreSQL | `VM.Standard.A1.Flex` 1대, 2 OCPU, 8 GiB 메모리, 부트 볼륨 50 GB 120 VPU, 내부 주소 `10.20.0.45` |
 | PostgreSQL 데이터 | OCI Block Volume 50 GB 120 VPU |
