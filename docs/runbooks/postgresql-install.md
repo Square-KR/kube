@@ -225,6 +225,8 @@ security add-generic-password -a square_admin -s squarek8s-postgresql -w
 
 `CREATE ROLE`과 `\password`는 첫 DB에서만 실행한다. `postgres` DB에서는 `pg_stat_statements` 확장 생성을 건너뛸 수 있다.
 
+`<role>`은 접속한 DB를 소유한 서비스 역할로 바꾼다. `postgres` DB에서는 `square_datadog`을 쓴다. `explain_statement`는 소유자 권한으로 실행된다. 소유자가 superuser이면 앱 역할이 쿼리에 넣은 함수도 Agent가 실행 계획을 조회할 때 superuser 권한으로 실행된다.
+
 ```bash
 sudo -u postgres psql -d square_notification
 ```
@@ -242,6 +244,7 @@ CREATE OR REPLACE FUNCTION datadog.explain_statement(l_query text, OUT explain j
  RETURNS SETOF json
  LANGUAGE plpgsql
  STRICT SECURITY DEFINER
+ SET search_path = pg_catalog, public, pg_temp
 AS $function$
 DECLARE
   curs refcursor;
@@ -254,6 +257,10 @@ BEGIN
   RETURN QUERY SELECT plan;
 END;
 $function$;
+
+ALTER FUNCTION datadog.explain_statement(text) OWNER TO <role>;
+REVOKE ALL ON FUNCTION datadog.explain_statement(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION datadog.explain_statement(text) TO square_datadog;
 ```
 
 같은 비밀번호를 AWS SSM `/infrastructure/datadog/postgresql-password`에 저장한다. [Datadog 호스트 Agent](#9-datadog-호스트-agent) 단계의 호스트 Agent 설정이 이 값을 쓴다.
