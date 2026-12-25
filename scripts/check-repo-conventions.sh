@@ -32,6 +32,8 @@ grep -Eq 'ignore_changes *= *\[.*source_details\[0\]\.source_id' <<<"$bastion" |
   fail "terraform/main.tf: bastion lifecycle must ignore_changes source_details[0].source_id"
 grep -Eq 'private_ip *= *"10\.20\.0\.45"' <<<"$bastion" ||
   fail "terraform/main.tf: bastion private_ip must be 10.20.0.45"
+grep -Eq '^ *prevent_destroy *= *true$' < <(tf_block oci_core_volume postgres) ||
+  fail "terraform/main.tf: oci_core_volume.postgres must set prevent_destroy = true"
 if grep -n '5432' terraform/*.tf >&2; then
   fail "terraform: port 5432 must not appear in .tf files"
 fi
