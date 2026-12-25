@@ -20,6 +20,12 @@ CREATE ROLE <role> LOGIN;
 CREATE DATABASE <db> OWNER <role>;
 ```
 
+`garm`이면 다른 역할의 접속을 막는다. 모니터링 역할도 접속할 수 없으므로 3단계와 4단계는 건너뛴다.
+
+```sql
+REVOKE ALL ON DATABASE garm FROM PUBLIC;
+```
+
 ### 2. 접속 정보 저장
 
 접속 정보를 서비스 SSM 경로 `/{env}/{service}/` 아래 SecureString으로 저장한다. 키 이름은 서비스가 읽는 환경변수 이름을 따른다. 여러 값을 한 번에 올릴 때는 [서비스 시크릿 등록](service-secrets.md) 절차를 쓴다.
