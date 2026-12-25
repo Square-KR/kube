@@ -219,7 +219,7 @@ UPDATE diaries SET deleted_at = now() - interval '23 days' WHERE deleted_at < no
 DELETE FROM pgboss.job WHERE name = 'push.send' AND state IN ('created', 'retry', 'active');
 ```
 
-`domain_prod`에서 실행한다. 먼저 이미 정지돼 있던 작업과 주문 유형을 적어 두고, 재개할 때 그 항목은 그대로 둔다.
+`domain_prod`에서 실행한다. 먼저 이미 정지돼 있던 작업과 주문 유형을 적어 둔다. 재개할 때는 `_broken` DB가 있으면 그 DB의 상태를 따르고, 없으면 적어 둔 항목만 정지한 채로 둔다.
 
 ```sql
 SELECT job_name FROM job_controls WHERE paused;
@@ -243,7 +243,7 @@ UPDATE order_types SET paused = true, updated_at = now();
 
 서비스를 열기 직전에, 이름을 바꾼 뒤의 운영 DB에서 다시 확인한다. 값이 다르면 다른 사본에 SQL을 실행한 것이므로 서비스를 열지 않는다.
 
-`potato_diary`에서는 `overdue`가 0이어야 한다.
+`potato_diary`에서는 `overdue`가 0이어야 한다. 재개 준비 SQL을 실행한 지 하루가 지나도 0이 아니다. 그때는 이 DB에서 재개 준비 SQL을 다시 실행하고 확인한다.
 
 ```sql
 SELECT (SELECT count(*) FROM uploads WHERE delete_after < now() + interval '6 days')
