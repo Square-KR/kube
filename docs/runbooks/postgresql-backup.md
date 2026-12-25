@@ -207,7 +207,7 @@ UPDATE order_types SET paused = true, updated_at = now();
      && sudo -u postgres /usr/lib/postgresql/16/bin/pg_checksums --check -D /mnt/pgrestore/16/main
    ```
 
-3. 데이터 디렉터리를 바꾼다. `<시각>`은 `202612251200` 형식으로 쓴다. `mv -T`는 같은 이름의 디렉터리가 이미 있으면 그 안으로 옮기지 않고 멈춘다.
+3. 데이터 디렉터리를 바꾼다. `<시각>`은 `202612251200` 형식으로 쓴다. `mv -T`는 같은 이름의 디렉터리가 이미 있으면 그 안으로 옮기지 않고 멈춘다. 시도할 때마다 새 `<시각>`을 쓰고, 되돌릴 때는 그 시도의 `<시각>`을 쓴다.
 
    ```bash
    cd /var/lib/postgresql/16 \
@@ -234,7 +234,7 @@ UPDATE order_types SET paused = true, updated_at = now();
      && echo '되돌리기 완료'
    ```
 
-5. DB마다 [서비스별 재개 준비](#서비스별-재개-준비)를 마치고 서비스를 하나씩 연다. 그 절의 `<db>_restore`는 운영의 `<db>`로, `_broken` DB는 `main.old_<시각>`의 `<db>`로 바꿔 읽는다. 이전 데이터를 보려면 [백업 내용 검증](#1-백업-내용-검증)의 임시 인스턴스 명령에서 `D`를 `/var/lib/postgresql/16/main.old_<시각>`으로 바꿔 띄운다. 확인을 마치면 멈춘다.
+5. DB마다 [서비스별 재개 준비](#서비스별-재개-준비)를 마치고 서비스를 하나씩 연다. 그 절의 `<db>_restore`는 운영의 `<db>`로, `_broken` DB는 `main.old_<시각>`의 `<db>`로 바꿔 읽는다. 이전 데이터를 보려면 [백업 내용 검증](#1-백업-내용-검증)의 임시 인스턴스 명령에서 `D`를 `/var/lib/postgresql/16/main.old_<시각>`으로 바꾸고 `postmaster.pid`를 지우는 줄을 빼서 띄운다. 경로를 운영 `main`으로 잘못 쓴 채 이 파일을 지우면 운영 PostgreSQL이 꺼진다. 확인을 마치면 멈춘다.
 
    ```bash
    sudo -u postgres /usr/lib/postgresql/16/bin/pg_ctl -D /var/lib/postgresql/16/main.old_<시각> -m fast -w stop
@@ -257,9 +257,9 @@ UPDATE order_types SET paused = true, updated_at = now();
 1. DB 호스트에서 PostgreSQL을 멈추고 `/var/lib/postgresql`의 마운트를 해제한다.
 2. `terraform state rm oci_core_volume.postgres`로 볼륨을 state에서만 뺀다. `prevent_destroy` 때문에 Terraform은 기존 볼륨을 교체할 수 없다. 원본 볼륨은 OCI에 남는다.
 3. `terraform plan`에서 볼륨 생성, 볼륨 연결 교체, 백업 정책 할당 교체만 있는지 확인하고 apply한다.
-4. `/etc/fstab`에서 이전 볼륨의 줄을 지운다. [PostgreSQL 설치 런북](postgresql-install.md#1-인스턴스-접속과-디스크-확인)대로 파일시스템을 만들고 마운트한 뒤 `sudo systemctl daemon-reload`를 실행한다.
+4. `/etc/fstab`에서 이전 볼륨의 줄을 지우고 `sudo systemctl daemon-reload`를 실행한다. 그다음 [PostgreSQL 설치 런북](postgresql-install.md#1-인스턴스-접속과-디스크-확인)대로 파일시스템을 만들고 마운트한다.
 5. 백업을 고른다. 새 볼륨의 OCID로는 이전 백업이 나오지 않으므로 [백업 내용 검증](#1-백업-내용-검증)의 백업 목록 명령에서 `--volume-id "$VOL"`을 빼고 `--query`에 `volume:"volume-id"`를 추가한다. `$VOL`이 아닌 볼륨의 백업을 고른다.
-6. 2단계대로 백업을 확인하고 빈 볼륨에 복사한다. 그다음 4단계의 데이터 확인부터 이어간다. 되돌릴 이전 디렉터리는 없다. 데이터가 맞지 않으면 시험 볼륨을 정리하고 다른 백업으로 2단계와 3단계를 수행한다.
+6. 2단계대로 백업을 확인하고 빈 볼륨에 복사한다. 그다음 4단계의 데이터 확인부터 이어간다. 되돌릴 이전 디렉터리는 없다. 데이터가 맞지 않으면 시험 볼륨을 정리하고 다른 백업으로 위 [운영 볼륨 복원](#4-운영-볼륨-복원)의 2단계와 3단계를 수행한다.
 
    ```bash
    mountpoint /var/lib/postgresql \
