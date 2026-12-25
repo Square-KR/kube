@@ -362,6 +362,11 @@ resource "oci_core_volume" "postgres" {
   freeform_tags       = local.tags
   size_in_gbs         = 50
   vpus_per_gb         = 120
+
+  # 이 볼륨을 지우면 모든 서비스 DB의 운영 데이터가 사라진다. 해제 조건은 docs/runbooks/new-cluster.md에 있다.
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 resource "oci_core_volume_attachment" "postgres" {

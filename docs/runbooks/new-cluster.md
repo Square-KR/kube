@@ -27,7 +27,7 @@ chmod 600 ~/.ssh/squarek8s
 
 ### 1. OCI 인프라 생성
 
-`terraform destroy`는 PostgreSQL Block Volume도 제거한다. 필요한 데이터는 먼저 [논리 백업](postgresql-backup.md#2-논리-백업) 단계대로 `pg_dump`로 백업한다.
+`terraform destroy`는 PostgreSQL Block Volume의 `prevent_destroy` 때문에 오류로 끝나고 아무 자원도 지우지 않는다. Block Volume까지 지울 때만 이 설정을 해제한다. 먼저 모든 서비스 DB를 [논리 백업](postgresql-backup.md#2-논리-백업) 단계대로 덤프해 DB 호스트 밖에 보관한다. 그다음 `terraform/main.tf`의 `oci_core_volume.postgres`에서 `prevent_destroy`를 지운다. OCI 콘솔과 OCI CLI로 지우는 것은 이 설정이 막지 못한다.
 
 `terraform/main.tf`가 OKE Kubernetes 버전과 노드 이미지를 고정한다. OCI가 그 버전을 더 이상 지원하지 않으면 [OKE 업그레이드 런북](oke-upgrade.md)대로 올린다.
 
