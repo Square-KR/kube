@@ -103,7 +103,7 @@ sudo -u postgres psql -c 'CREATE DATABASE <db>_restore OWNER <role>' \
   && echo '<db>_restore 복원 완료'
 ```
 
-새 호스트에서는 역할만 먼저 만든다. [Datadog DBM 역할](postgresql-install.md#7-datadog-dbm-역할) 단계의 `CREATE ROLE square_datadog`, `\password`, `GRANT pg_monitor`와 [서비스 DB 추가 런북](postgresql-service-db.md) 1단계의 `CREATE ROLE`, `\password`를 실행한다. `square_datadog`이 없으면 덤프의 권한 문장이 실패한다. 같은 이름의 DB가 있으면 이름을 바꿀 수 없으므로 `CREATE DATABASE`는 실행하지 않는다. 이름을 바꿀 때는 이전 DB가 없으므로 `<db>_restore`를 `<db>`로 바꾸는 문장만 실행한다.
+새 호스트에서는 역할만 먼저 만든다. [Datadog DBM 역할](postgresql-install.md#7-datadog-dbm-역할) 단계의 `CREATE ROLE square_datadog`, `\password`, `GRANT pg_monitor`와 [서비스 DB 추가 런북](postgresql-service-db.md) 1단계의 `CREATE ROLE`, `\password`를 실행한다. 비밀번호는 SSM에 있는 기존 값을 넣는다. `square_datadog`이 없으면 덤프의 권한 문장이 실패한다. 같은 이름의 DB가 있으면 이름을 바꿀 수 없으므로 `CREATE DATABASE`는 실행하지 않는다. 이름을 바꿀 때는 이전 DB가 없으므로 `<db>_restore`를 `<db>`로 바꾸는 문장만 실행한다.
 
 ### 3. 서비스 DB 하나 되돌리기
 
@@ -155,7 +155,7 @@ sudo -u postgres psql -c 'CREATE DATABASE <db>_restore OWNER <role>' \
 |---|---|---|
 | `<db>_restore`가 이미 있다 | 끝나지 않은 이전 시도가 남긴 DB다 | 내용을 확인하고 지운 뒤 3단계부터 다시 한다 |
 | 이름을 바꿀 때 `is being accessed by other users`가 나온다 | 두 DB의 이름이 그대로다 | `pg_stat_activity`에서 남은 접속을 찾아 없앤 뒤 8단계를 다시 한다 |
-| 되돌린 DB의 데이터가 맞지 않다 | `<db>_broken_<시각>`에 이전 데이터가 있다 | 10단계로 임시 인스턴스와 시험 볼륨을 정리하고 다른 백업으로 1단계부터 다시 한다. 정리하지 않으면 이전 백업을 다시 복사한다. 사고 직전 데이터는 처음 만든 `_broken` DB에만 있다. 탈퇴, 삭제, 작업 상태는 그 DB에서 찾는다 |
+| 되돌린 DB의 데이터가 맞지 않다 | `<db>_broken_<시각>`에 이전 데이터가 있다 | 10단계로 임시 인스턴스와 시험 볼륨을 정리하고 다른 백업으로 1단계부터 다시 한다. 정리하지 않으면 이전 백업을 다시 복사한다. 사고 직전 데이터는 처음 만든 `_broken` DB에만 있다. 탈퇴, 삭제, 작업 상태는 그 DB에서 찾는다. 서비스를 다시 연 적이 있으면 그 뒤의 탈퇴와 삭제는 나중에 만든 `_broken` DB에서도 찾는다 |
 
 #### 서비스별 재개 준비
 
