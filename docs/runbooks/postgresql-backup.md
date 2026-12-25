@@ -195,12 +195,75 @@ UPDATE order_types SET paused = true, updated_at = now();
 
 ### 4. 운영 볼륨 복원
 
-운영 볼륨 교체 절차는 미검증이다. 볼륨을 바꾸는 동안 PostgreSQL을 멈춘다.
+운영에서는 미검증이다. 디렉터리 교체와 되돌리기 명령은 로컬 PostgreSQL 16에서만 확인한 상태다.
 
-1. OCI 콘솔이나 OCI CLI로 볼륨 백업에서 새 볼륨을 만든다.
-2. PostgreSQL을 멈춘다.
-3. 새 볼륨을 기존 볼륨 대신 `/var/lib/postgresql`에 마운트한다.
-4. Terraform state의 `oci_core_volume.postgres`를 새 볼륨에 맞춘다. 볼륨을 바꾸면 state가 실제 볼륨과 어긋난다.
+모든 서비스 DB를 볼륨 백업 시각으로 되돌린다. 운영 볼륨은 그대로 두고 데이터 디렉터리만 바꾼다. DB 하나만 문제이면 [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)를 따른다.
+
+1. [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)의 1단계대로 서비스 다섯 개를 모두 멈춘다. PostgreSQL이 켜지면 서비스가 1초 안에 쓰기 시작하므로, 하나라도 켜져 있으면 되돌릴 수 없는 쓰기가 생긴다.
+2. [백업 내용 검증](#1-백업-내용-검증)으로 백업을 임시 인스턴스에 띄워 확인한다. 검사에 쓴 `amcheck` 확장은 지운다. 임시 인스턴스만 멈추고 볼륨은 마운트해 둔다.
+
+   ```bash
+   sudo -u postgres /usr/lib/postgresql/16/bin/pg_ctl -D /mnt/pgrestore/16/main -m fast -w stop \
+     && sudo -u postgres /usr/lib/postgresql/16/bin/pg_checksums --check -D /mnt/pgrestore/16/main
+   ```
+
+3. 데이터 디렉터리를 바꾼다. `<시각>`은 `202612251200` 형식으로 쓴다.
+
+   ```bash
+   cd /var/lib/postgresql/16 \
+     && sudo systemctl stop postgresql@16-main \
+     && sudo rm -rf main.new \
+     && sudo cp -a /mnt/pgrestore/16/main main.new \
+     && sync \
+     && sudo mv main main.old_<시각> \
+     && sudo mv main.new main \
+     && sudo systemctl start postgresql@16-main \
+     && pg_isready \
+     && echo '교체 완료'
+   ```
+
+4. 서비스 DB 다섯 개의 행 수와 최근 행의 시각을 확인한다. 데이터가 맞지 않으면 이전 디렉터리로 되돌린다. 서비스를 연 뒤에는 되돌리지 않는다. 그 뒤의 쓰기가 사라지기 때문이다.
+
+   ```bash
+   cd /var/lib/postgresql/16 \
+     && sudo systemctl stop postgresql@16-main \
+     && sudo mv main main.failed_<시각> \
+     && sudo mv main.old_<시각> main \
+     && sudo systemctl start postgresql@16-main \
+     && pg_isready \
+     && echo '되돌리기 완료'
+   ```
+
+5. DB마다 [서비스별 재개 준비](#서비스별-재개-준비)를 마치고 서비스를 하나씩 연다. 사고 직전 데이터는 `main.old_<시각>`에 있다.
+6. [백업 내용 검증](#1-백업-내용-검증)의 볼륨 마운트 해제와 시험 볼륨 삭제를 수행한다. `main.old_<시각>`은 다음 정기 백업을 확인하고 필요한 행을 모두 옮긴 뒤 지운다.
+
+`교체 완료`가 나오지 않으면 `ls /var/lib/postgresql/16`으로 멈춘 곳을 찾는다.
+
+| 남은 디렉터리 | 상태 | 할 일 |
+|---|---|---|
+| `main.old_<시각>`이 없다 | 바꾸기 전에 멈췄다. `main`은 이전 데이터다 | 원인을 없애고 3단계를 다시 한다. 복원을 그만두면 PostgreSQL만 켠다 |
+| `main`이 없고 `main.old_<시각>`이 있다 | 이름을 바꾸다 멈췄다 | `sudo mv main.old_<시각> main`으로 되돌리고 3단계를 다시 한다 |
+| `main`과 `main.old_<시각>`이 모두 있다 | 바꾼 뒤 PostgreSQL이 켜지지 않는다 | `/var/log/postgresql/postgresql-16-main.log`를 확인하고 4단계의 명령으로 되돌린다 |
+
+#### 볼륨을 잃은 경우
+
+운영에서는 미검증이다. 볼륨이 없거나 손상돼 쓸 수 없을 때 3단계 대신 수행한다.
+
+1. DB 호스트에서 PostgreSQL을 멈추고 `/var/lib/postgresql`의 마운트를 해제한다.
+2. `terraform state rm oci_core_volume.postgres`로 볼륨을 state에서만 뺀다. `prevent_destroy` 때문에 Terraform은 기존 볼륨을 교체할 수 없다. 원본 볼륨은 OCI에 남는다.
+3. `terraform plan`에서 볼륨 생성, 볼륨 연결 교체, 백업 정책 할당 교체만 있는지 확인하고 apply한다.
+4. [PostgreSQL 설치 런북](postgresql-install.md#1-인스턴스-접속과-디스크-확인)대로 파일시스템을 만들고 마운트한다. `/etc/fstab`의 UUID를 새 볼륨의 값으로 바꾼다.
+5. 백업을 고른다. 새 볼륨의 OCID로는 이전 백업이 나오지 않으므로 [백업 내용 검증](#1-백업-내용-검증)의 백업 목록 명령에서 `--volume-id "$VOL"`을 뺀다.
+6. 2단계대로 백업을 확인하고 빈 볼륨에 복사한다. 그다음 4단계부터 이어간다. 되돌릴 이전 디렉터리는 없다.
+
+   ```bash
+   sudo install -d -o postgres -g postgres -m 755 /var/lib/postgresql/16 \
+     && sudo cp -a /mnt/pgrestore/16/main /var/lib/postgresql/16/main \
+     && sync \
+     && sudo systemctl start postgresql@16-main \
+     && pg_isready \
+     && echo '복사 완료'
+   ```
 
 ## 관련 문서
 
