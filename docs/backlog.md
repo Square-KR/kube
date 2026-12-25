@@ -5,7 +5,6 @@
 | 우선순위 | 항목 | 내용 | 출처 |
 |---|---|---|---|
 | 높음 | 시스템 파드 resource requests | `kube-system`을 제외한 시스템 컨테이너 대부분이 requests 없이 BestEffort로 실행된다. 스케줄러가 노드 여유를 판단하지 못해 한 노드에 몰릴 수 있다. 2026-11-19 kubelet 무응답의 배경이다 | [저장소와 클러스터 정리](incidents/2026-11-19-repo-and-cluster-cleanup.md) |
-| 중간 | PostgreSQL 복원 시험 정리 | 2026-12-26 정기 백업이 생긴 것을 확인하고 DB 호스트의 `main.old_202612251547`과 수동 백업 `squarek8s-postgres-r5-test`를 지운다. 수동 백업은 만료되지 않는다 | [모든 서비스 DB를 되돌리는 절차 시험](incidents/2026-12-25-postgresql-full-restore-test.md) |
 | 중간 | DB 호스트 Datadog 태그 | 호스트 Agent의 `env:dev` 태그가 prod `honami` DB 지표에도 붙는다 | [시크릿 자동 재시작 실패, 노드 CPU 포화, 시스템 구성 정리](incidents/2026-11-19-gitops-drift-and-node-cpu.md) |
 | 중간 | prod honami 단일 레플리카 | replicas 1이라 노드 drain 때 약 1분 503이 난다. replicas 2와 노드별 분산을 검토한다. 새 노드의 이미지 pull 시간도 영향을 준다 | [OKE 1.37 업그레이드와 시스템 컴포넌트 정리](incidents/2026-11-19-oke-1.37-upgrade.md) |
 | 중간 | cert-manager 1.22 | 1.21.3이 지원하는 Kubernetes는 1.33부터 1.36까지다. 1.37을 지원 목록에 올린 1.22가 나오면 올린다 | [OKE 1.37 업그레이드와 시스템 컴포넌트 정리](incidents/2026-11-19-oke-1.37-upgrade.md) |
