@@ -128,7 +128,7 @@ DB 호스트와 볼륨을 모두 잃었을 때 매시간 덤프로 모든 DB를 
 
 1. [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)의 1단계대로 서비스 다섯 개를 모두 멈춘다. 하나라도 켜져 있으면 DB가 생기는 순간 연결해 지난 작업을 다시 실행한다.
 2. `terraform plan`을 확인하고 apply해 호스트와 볼륨을 만든다. 그다음 [PostgreSQL 설치 런북](postgresql-install.md)의 1단계부터 5단계까지 수행한다. 6단계는 다음 단계의 `globals.sql`이 대신한다. 서비스 DB를 미리 만들면 이름을 바꿀 수 없다.
-3. 같은 시각의 `globals.sql`과 모든 `<db>.dump`를 호스트로 보내고 역할을 만든다. `postgres` 역할이 이미 있다는 오류만 나와야 한다.
+3. 같은 시각의 `globals.sql`과 [서비스 DB](../../README.md#postgresql-적용-구성) 다섯 개의 `<db>.dump`를 호스트로 보내고 역할을 만든다. `postgres` 역할이 이미 있다는 오류만 나와야 한다.
 
    ```bash
    sudo -u postgres psql < globals.sql
