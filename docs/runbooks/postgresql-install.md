@@ -308,7 +308,7 @@ sudo systemctl restart datadog-agent
 sudo datadog-agent status | grep -E 'hostname:|API Key|\[(OK|ERROR)\]'
 ```
 
-postgres 체크를 설정한다. 비밀번호는 화면에 출력하지 않고 SSM에서 SSH 표준입력으로 넘긴다. 비밀번호에 `"`나 `\`가 있으면 YAML 문자열에 맞게 이스케이프한다. `include`는 모니터링할 서비스 DB 목록과 같아야 한다. `square_datadog`이 접속할 수 없는 `garm`은 `ignore_databases`에 넣는다. 넣지 않으면 Agent가 `garm`의 쿼리를 볼 때마다 접속을 시도하고 거부당한다. `ignore_databases`는 기본값을 대체하므로 템플릿 DB도 함께 적는다. `dbname`에는 `pg_stat_statements` 확장이 있는 DB를 둔다.
+postgres 체크를 설정한다. 비밀번호는 화면에 출력하지 않고 SSM에서 SSH 표준입력으로 넘긴다. 비밀번호에 `"`나 `\`가 있으면 YAML 문자열에 맞게 이스케이프한다. `include`는 모니터링할 서비스 DB 목록과 같아야 한다. `square_datadog`이 접속할 수 없는 `garm`은 `ignore_databases`에 넣는다. 넣지 않으면 Agent가 `garm`의 쿼리를 볼 때마다 접속을 시도하고 거부당한다. 대신 `garm`의 크기와 접속 수 지표도 들어오지 않는다. `ignore_databases`는 기본값을 대체하므로 템플릿 DB도 함께 적는다. `dbname`에는 `pg_stat_statements` 확장이 있는 DB를 둔다.
 
 ```bash
 aws ssm get-parameter --name /infrastructure/datadog/postgresql-password --with-decryption \
