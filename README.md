@@ -25,7 +25,7 @@ OCI OKE와 ArgoCD App-of-Apps로 운영하는 Kubernetes GitOps 저장소다. �
 
 ### PostgreSQL 적용 구성
 
-2026-11-19에 호스트에서 확인한 값이다. 자동 보안 업데이트 행은 2026-12-02에 변경한 값이다. 인스턴스, 주소, 볼륨, 백업 정책은 위 표에 있다.
+2026-11-19에 호스트에서 확인한 값이다. 자동 보안 업데이트 행은 2026-12-02, 애플리케이션 DB와 역할은 2026-12-25에 확인한 값이다. 인스턴스, 주소, 볼륨, 백업 정책은 위 표에 있다.
 
 | 항목 | 값 |
 |---|---|
@@ -35,8 +35,8 @@ OCI OKE와 ArgoCD App-of-Apps로 운영하는 Kubernetes GitOps 저장소다. �
 | 포트 | `5432` |
 | 접근 범위 | OKE 워커 서브넷 `10.20.1.0/24`, Tailscale `100.64.0.0/10` |
 | 인증 | TLS와 SCRAM-SHA-256 |
-| 애플리케이션 DB | `square_notification`, `honami`, `domain_prod` |
-| 애플리케이션 역할 | `notification_backend`, `honami`, `domain_backend`. 각 역할이 자기 DB를 소유한다 |
+| 애플리케이션 DB | `square_notification`, `honami`, `potato_diary`, `domain_prod`, `garm`. `garm`은 `PUBLIC` 접속을 막는다 |
+| 애플리케이션 역할 | `notification_backend`, `honami`, `potato_diary`, `domain_backend`, `garm`. 각 역할이 자기 DB를 소유한다 |
 | 모니터링 역할 | `square_datadog`. `pg_monitor` 역할을 가지고 superuser가 아니다 |
 | 원격 관리자 역할 | `square_admin`. superuser이고 비밀번호는 로컬 macOS 키체인 `squarek8s-postgresql`에 있다 |
 | 자동 보안 업데이트 | `unattended-upgrades`, 매주 월요일 04:00 KST. `apt-daily-upgrade.timer` drop-in으로 설정한다 |
