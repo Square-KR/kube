@@ -120,14 +120,37 @@ sudo -u postgres psql -c 'CREATE DATABASE <db>_restore OWNER <role>' \
   && echo '<db>_restore 복원 완료'
 ```
 
-새 호스트에서는 다음 순서로 복원한다.
+덤프에는 `plpgsql` 외의 확장이 들어가지 않는다. 확장이 없다는 오류로 복원이 실패하면 `<db>_restore`에 그 확장을 만들고 `pg_restore`부터 다시 실행한다.
 
-1. 매시간 덤프의 `globals.sql`을 받아 `sudo -u postgres psql < globals.sql`로 역할을 만든다. `postgres` 역할이 이미 있다는 오류는 무시한다.
-2. `globals.sql`에는 비밀번호가 없다. 역할마다 `\password`로 SSM에 있는 기존 값을 넣는다. `square_admin`의 비밀번호는 macOS 키체인에 있다.
-3. DB마다 위 복원 명령을 실행한다. 같은 이름의 DB가 있으면 이름을 바꿀 수 없으므로 `<db>`를 먼저 만들지 않는다.
-4. 이전 DB가 없으므로 이름을 바꿀 때는 `<db>_restore`를 `<db>`로 바꾸는 문장만 실행한다.
+#### 새 호스트에 복원
 
-`globals.sql`이 없으면 [Datadog DBM 역할](postgresql-install.md#7-datadog-dbm-역할) 단계의 `CREATE ROLE square_datadog`, `GRANT pg_monitor`와 [서비스 DB 추가 런북](postgresql-service-db.md) 1단계의 `CREATE ROLE`로 역할을 만든다. `square_datadog`이 없으면 덤프의 권한 문장이 실패한다.
+DB 호스트와 볼륨을 모두 잃었을 때 매시간 덤프로 모든 DB를 복원한다. 이전 DB가 없으므로 덤프 이후의 쓰기는 되찾을 수 없다.
+
+1. [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)의 1단계대로 서비스 다섯 개를 모두 멈춘다. 하나라도 켜져 있으면 DB가 생기는 순간 연결해 지난 작업을 다시 실행한다.
+2. [PostgreSQL 설치 런북](postgresql-install.md)의 1단계부터 5단계까지 수행한다. 6단계는 다음 단계의 `globals.sql`이 대신한다. 서비스 DB를 미리 만들면 이름을 바꿀 수 없다.
+3. 같은 시각의 `globals.sql`과 모든 `<db>.dump`를 호스트로 보내고 역할을 만든다. `postgres` 역할이 이미 있다는 오류만 나와야 한다.
+
+   ```bash
+   sudo -u postgres psql < globals.sql
+   ```
+
+4. `globals.sql`에는 비밀번호가 없다. `sudo -u postgres psql`에서 역할마다 `\password <role>`로 SSM에 있는 기존 값을 넣는다. `square_admin`의 비밀번호는 macOS 키체인에 있다.
+5. DB마다 위의 `pg_restore` 명령으로 `<db>_restore`를 만든다. 이어서 [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)의 4단계와 5단계를 수행한다.
+6. DB마다 [서비스별 재개 준비](#서비스별-재개-준비)를 `<db>_restore`에서 마친다. `_broken` DB가 없으므로 옮길 행은 없다. `domain_prod`는 정지 SQL을 실행하기 전에 이미 정지돼 있던 작업과 주문 유형을 적어 두고, 재개할 때 그 항목은 그대로 둔다.
+
+   ```sql
+   SELECT job_name FROM job_controls WHERE paused;
+   SELECT * FROM order_types;
+   ```
+
+7. DB마다 이름을 바꾼다.
+
+   ```bash
+   sudo -u postgres psql -c 'ALTER DATABASE <db>_restore RENAME TO <db>'
+   ```
+
+8. 설치 런북의 7단계를 `postgres` DB에서만 수행하고, 8단계부터 끝까지 이어간다. 7단계의 `CREATE ROLE`, `\password`, `GRANT pg_monitor`는 건너뛴다.
+9. 서비스를 하나씩 열고 readiness와 읽기, 쓰기를 확인한다. 호스트의 덤프 파일을 지운다.
 
 ### 3. 서비스 DB 하나 되돌리기
 
@@ -179,7 +202,7 @@ sudo -u postgres psql -c 'CREATE DATABASE <db>_restore OWNER <role>' \
 |---|---|---|
 | `<db>_restore`가 이미 있다 | 끝나지 않은 이전 시도가 남긴 DB다 | 내용을 확인하고 지운 뒤 3단계부터 다시 한다 |
 | 이름을 바꿀 때 `is being accessed by other users`가 나온다 | 두 DB의 이름이 그대로다 | `pg_stat_activity`에서 남은 접속을 찾아 없앤 뒤 8단계를 다시 한다 |
-| 되돌린 DB의 데이터가 맞지 않다 | `<db>_broken_<시각>`에 이전 데이터가 있다 | 10단계로 임시 인스턴스와 시험 볼륨을 정리하고 다른 백업으로 1단계부터 다시 한다. 정리하지 않으면 이전 백업을 다시 복사한다. 사고 직전 데이터는 처음 만든 `_broken` DB에만 있다. 탈퇴, 삭제, 작업 상태는 그 DB에서 찾는다. 서비스를 다시 연 적이 있으면 그 뒤의 탈퇴와 삭제는 나중에 만든 `_broken` DB에서도 찾는다 |
+| 되돌린 DB의 데이터가 맞지 않다 | `<db>_broken_<시각>`에 이전 데이터가 있다 | 매시간 덤프로 되돌렸으면 다른 덤프를 받아 1단계부터 다시 한다. 볼륨 백업으로 되돌렸으면 10단계로 임시 인스턴스와 시험 볼륨을 정리하고 다른 백업으로 1단계부터 다시 한다. 정리하지 않으면 이전 백업을 다시 복사한다. 사고 직전 데이터는 처음 만든 `_broken` DB에만 있다. 탈퇴, 삭제, 작업 상태는 그 DB에서 찾는다. 서비스를 다시 연 적이 있으면 그 뒤의 탈퇴와 삭제는 나중에 만든 `_broken` DB에서도 찾는다 |
 
 #### 서비스별 재개 준비
 
@@ -258,7 +281,7 @@ UPDATE order_types SET paused = true, updated_at = now();
      && echo '되돌리기 완료'
    ```
 
-5. DB마다 [서비스별 재개 준비](#서비스별-재개-준비)를 마치고 서비스를 하나씩 연다. 그 절의 `<db>_restore`는 운영의 `<db>`로, `_broken` DB는 `main.old_<시각>`의 `<db>`로 바꿔 읽는다. 이전 데이터를 보려면 [백업 내용 검증](#1-백업-내용-검증)의 임시 인스턴스 명령에서 `D`를 `/var/lib/postgresql/16/main.old_<시각>`으로 바꾸고 `postmaster.pid`를 지우는 줄을 빼서 띄운다. 경로를 운영 `main`으로 잘못 쓴 채 이 파일을 지우면 운영 PostgreSQL이 꺼진다. 확인을 마치면 멈춘다.
+5. 볼륨 백업보다 최근 데이터가 필요하면 DB마다 [매시간 덤프](#2-논리-백업)를 받아 [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)의 3단계부터 8단계까지 수행한다. 이때 생기는 `_broken` DB는 볼륨 백업의 사본이다. 필요하지 않으면 DB마다 [서비스별 재개 준비](#서비스별-재개-준비)만 마친다. 그다음 서비스를 하나씩 연다. 그 절의 `<db>_restore`는 운영의 `<db>`로, `_broken` DB는 `main.old_<시각>`의 `<db>`로 바꿔 읽는다. 이전 데이터를 보려면 [백업 내용 검증](#1-백업-내용-검증)의 임시 인스턴스 명령에서 `D`를 `/var/lib/postgresql/16/main.old_<시각>`으로 바꾸고 `postmaster.pid`를 지우는 줄을 빼서 띄운다. 경로를 운영 `main`으로 잘못 쓴 채 이 파일을 지우면 운영 PostgreSQL이 꺼진다. 확인을 마치면 멈춘다.
 
    ```bash
    sudo -u postgres /usr/lib/postgresql/16/bin/pg_ctl -D /var/lib/postgresql/16/main.old_<시각> -m fast -w stop
