@@ -1,6 +1,6 @@
 # PostgreSQL 백업과 복원
 
-마지막 검증일은 2026-11-19이고, 검증한 대상은 볼륨 백업 정책과 별도 볼륨으로 복원한 백업 내용이다. 운영 볼륨 교체 복원은 미검증이다.
+마지막 검증일은 2026-12-25이고, 검증한 대상은 볼륨 백업 정책, 별도 볼륨으로 복원한 백업 내용, 서비스 DB 하나를 되돌리는 DB 단계다. 운영에서 서비스를 멈추고 다시 여는 단계와 운영 볼륨 교체 복원은 미검증이다.
 
 ## 절차
 
@@ -41,7 +41,7 @@ sudo mount -o noatime /dev/sdc /mnt/pgrestore
 
 ```bash
 D=/mnt/pgrestore/16/main
-sudo rm "$D/postmaster.pid"
+sudo rm -f "$D/postmaster.pid"
 sudo install -d -o postgres -g postgres -m 700 /tmp/pgrestore-conf /tmp/pgrestore-sock
 sudo -u postgres tee /tmp/pgrestore-conf/postgresql.conf >/dev/null <<'EOF'
 port = 5433
@@ -83,22 +83,101 @@ oci bv volume delete "${OCI[@]}" --volume-id "$TEST_VOL" --force --wait-for-stat
 
 ### 2. 논리 백업
 
-DB 하나만 되돌리거나 인프라를 제거하기 전에는 `pg_dump`로 수동 백업한다.
+인프라를 제거하기 전에는 모든 서비스 DB를 `pg_dump`로 백업한다. 대상 DB는 [README의 PostgreSQL 적용 구성](../../README.md#postgresql-적용-구성)에 있다.
 
 ```bash
-sudo -u postgres pg_dump -Fc square_notification > square_notification.dump
+sudo -u postgres pg_dump -Fc -b -e plpgsql -N datadog <db> > <db>.dump
 ```
 
-백업 파일을 인스턴스 밖의 안전한 저장소로 옮긴다. 복원할 때는 [서비스 DB 추가 런북](postgresql-service-db.md)으로 새 DB와 역할을 먼저 만든다. 그다음 덤프를 복원한다.
+`-e plpgsql`은 `pg_stat_statements`를, `-N datadog`은 모니터링 함수를 뺀다. 서비스 역할은 두 객체를 만들 수 없어서 덤프에 있으면 복원이 실패한다. `-b`가 없으면 `-e` 때문에 large object가 오류 없이 빠진다. `plpgsql`과 `pg_stat_statements` 외의 확장을 쓰는 DB는 그 확장도 `-e`로 추가한다.
 
-```bash
-sudo -u postgres pg_restore --clean --if-exists --no-owner \
-  --role=notification_backend -d square_notification square_notification.dump
+백업 파일을 인스턴스 밖의 안전한 저장소로 옮긴다. 이 파일로 복원할 때는 [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)의 복원 명령에서 `pg_dump` 대신 `cat <db>.dump`를 쓴다.
+
+### 3. 서비스 DB 하나 되돌리기
+
+다른 서비스 DB를 멈추지 않고 DB 하나만 볼륨 백업 시각으로 되돌린다. 백업 시각 이후의 쓰기는 새 DB에 없다. 이전 DB는 `<db>_broken_<시각>`으로 남는다.
+
+서비스를 먼저 멈춘다. 네 서비스는 기동할 때 마이그레이션을 실행하고, `potato-diary`와 `domain-backend`는 DB에 저장된 예약 작업을 이어서 처리한다. 서비스를 켠 채 되돌리면 지금 쓰는 사진을 지우거나 이미 처리한 작업을 다시 실행한다.
+
+1. `projects/<service>/prod/values.yaml`에 `replicas: 0`을 커밋한다. 배포가 원인이면 `image.version`도 백업 시각 이전 값으로 되돌린다. `kubectl -n prod get pods -l app.kubernetes.io/instance=<service>`에 파드가 없는지 확인한다. 봇이 새 이미지를 커밋하지 않도록, 서비스를 다시 열 때까지 서비스 저장소에 머지하지 않는다. `garm`은 [러너 런북](garm.md#롤백)대로 컨트롤러를 멈춘다.
+2. [백업 내용 검증](#1-백업-내용-검증)의 임시 인스턴스 기동까지 수행한다.
+3. 새 DB를 만들고 임시 인스턴스의 데이터를 바로 복원한다.
+
+   ```bash
+   set -o pipefail
+   sudo -u postgres psql -c 'CREATE DATABASE <db>_restore OWNER <role>'
+   sudo -u postgres pg_dump -h /tmp/pgrestore-sock -p 5433 -Fc -b -e plpgsql -N datadog <db> \
+     | sudo -u postgres pg_restore --exit-on-error --single-transaction --no-owner --role=<role> -d <db>_restore
+   ```
+
+4. 덤프에는 DB 접속 권한과 `ALTER DATABASE ... SET` 설정이 들어가지 않는다. `garm`이면 다른 역할의 접속을 막는다.
+
+   ```bash
+   sudo -u postgres psql -c 'REVOKE ALL ON DATABASE garm_restore FROM PUBLIC'
+   ```
+
+5. `garm`이 아니면 `<db>_restore`에서 [Datadog DBM 역할](postgresql-install.md#7-datadog-dbm-역할) 단계의 SQL을 실행한다. 이때 `CREATE ROLE`, `\password`, `GRANT pg_monitor`는 건너뛴다.
+6. 임시 인스턴스와 행 수를 비교한다. `sudo -u postgres psql -c '\l <db>*'`에서 소유자와 접속 권한이 이전 DB와 같은지 확인한다. `square_notification`은 이전 DB에만 권한이 보이지만 기본 권한과 범위가 같다. 이 DB의 `TimeZone=UTC` 설정도 서버 기본값과 같아 옮기지 않는다.
+7. [서비스별 재개 준비](#서비스별-재개-준비)를 `<db>_restore`에서 마친다.
+8. `sudo -u postgres psql -d postgres -v ON_ERROR_STOP=1`에서 이름을 바꾼다. `<시각>`은 `202612251200` 형식으로 쓴다.
+
+   ```sql
+   SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+     WHERE datname IN ('<db>', '<db>_restore') AND usename = 'square_datadog';
+   BEGIN;
+   ALTER DATABASE <db> RENAME TO <db>_broken_<시각>;
+   ALTER DATABASE <db>_restore RENAME TO <db>;
+   COMMIT;
+   ```
+
+9. `replicas`를 원래 값으로 커밋한다. 서비스의 readiness와 읽기, 쓰기를 확인한다.
+10. [백업 내용 검증](#1-백업-내용-검증)의 임시 인스턴스 정리와 시험 볼륨 삭제를 수행한다.
+
+막히면 상태를 보고 다음과 같이 이어간다.
+
+| 막힌 곳 | 상태 | 할 일 |
+|---|---|---|
+| `<db>_restore`가 이미 있다 | 끝나지 않은 이전 시도가 남긴 DB다 | 내용을 확인하고 지운 뒤 3단계부터 다시 한다 |
+| 이름을 바꿀 때 `is being accessed by other users`가 나온다 | 두 DB의 이름이 그대로다 | `pg_stat_activity`에서 남은 접속을 찾아 없앤 뒤 8단계를 다시 한다 |
+| 되돌린 DB의 데이터가 맞지 않다 | `<db>_broken_<시각>`에 이전 데이터가 있다 | 다른 백업으로 1단계부터 다시 한다 |
+
+#### 서비스별 재개 준비
+
+백업 뒤에 로그아웃한 세션도 되살아난다. 침해 사고면 그 서비스의 세션을 모두 지운 뒤 연다.
+
+| DB | 재개 전에 할 일 |
+|---|---|
+| `potato_diary` | 아래 SQL로 삭제 시각을 7일 뒤로 미루고 남은 푸시 발송을 지운다. 7일 안에 `_broken` DB에서 필요한 행을 옮긴다 |
+| `domain_prod` | 아래 SQL로 모든 작업과 주문을 정지한다. 서비스를 연 뒤 결제사와 LETO의 기록을 대조한다. 그다음 `_broken` DB에서 켜져 있던 작업과 주문 유형을 `DELETE /admin/jobs/{jobName}/pause`와 `DELETE /admin/orders/controls/{orderType}/pause`로 하나씩 재개한다 |
+| `honami` | `replicas`를 1로만 되돌린다. 학교 계정 수집기가 프로세스 메모리에 상태를 둔다 |
+| `square_notification` | 없음. DB의 대기 건을 다시 보내는 작업이 없다 |
+| `garm` | 미검증. [러너 런북](garm.md#롤백)대로 같은 시점의 SSM 설정을 복원한다 |
+
+`potato_diary`에서 실행한다.
+
+```sql
+UPDATE uploads SET delete_after = now() + interval '7 days' WHERE delete_after < now() + interval '7 days';
+UPDATE "user" SET deleted_at = now() - interval '23 days' WHERE deleted_at < now() - interval '23 days';
+UPDATE diaries SET deleted_at = now() - interval '23 days' WHERE deleted_at < now() - interval '23 days';
+DELETE FROM pgboss.job WHERE name = 'push.send' AND state IN ('created', 'retry', 'active');
 ```
 
-복원 후 시퀀스, 테이블 소유자, 애플리케이션 readiness를 확인한다.
+`domain_prod`에서 실행한다. 작업 이름은 `domain-backend` 저장소의 `ControllableJob` 구현과 같아야 한다.
 
-### 3. 운영 볼륨 복원
+```sql
+INSERT INTO job_controls (job_name, paused, updated_at)
+SELECT name, true, now() FROM unnest(ARRAY[
+  'contact.recover-deletion', 'domain.dns-zone-provision', 'domain.leto-event-poll',
+  'domain.recover-contacts', 'domain.resource-alert', 'domain.resource-cleanup',
+  'domain.resource-monitor', 'domain.transfer-reconcile', 'notice.send',
+  'order.domain-registration', 'order.domain-renewal', 'order.domain-transfer-in',
+  'order.expiration', 'order.payment-refund', 'user.withdrawal-cleanup'
+]) AS name
+ON CONFLICT (job_name) DO UPDATE SET paused = true, updated_at = now();
+UPDATE order_types SET paused = true, updated_at = now();
+```
+
+### 4. 운영 볼륨 복원
 
 운영 볼륨 교체 절차는 미검증이다. 볼륨을 바꾸는 동안 PostgreSQL을 멈춘다.
 
@@ -112,3 +191,4 @@ sudo -u postgres pg_restore --clean --if-exists --no-owner \
 - [백업과 복구](../backup-and-recovery.md)
 - [시크릿 자동 재시작 실패, 노드 CPU 포화, 시스템 구성 정리 기록](../incidents/2026-11-19-gitops-drift-and-node-cpu.md)은 Datadog 호스트 Agent 이전과 볼륨 백업 정책 도입을 다룬다.
 - [PostgreSQL 볼륨 백업 복원 시험 기록](../incidents/2026-11-19-postgresql-restore-test.md)은 정기 백업을 별도 볼륨으로 복원해 검증한 작업을 다룬다.
+- [서비스 DB 하나를 되돌리는 절차 시험](../incidents/2026-12-25-postgresql-single-db-restore-test.md)은 실제 백업으로 서비스 DB 5개를 되돌린 작업을 다룬다.
