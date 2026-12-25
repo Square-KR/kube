@@ -83,15 +83,25 @@ oci bv volume delete "${OCI[@]}" --volume-id "$TEST_VOL" --force --wait-for-stat
 
 ### 2. 논리 백업
 
-인프라를 제거하기 전에는 모든 서비스 DB를 `pg_dump`로 백업한다. 대상 DB는 [README의 PostgreSQL 적용 구성](../../README.md#postgresql-적용-구성)에 있다.
+인프라를 제거하기 전에는 모든 서비스 DB를 `pg_dump`로 백업한다. 대상 DB는 PostgreSQL에서 직접 조회한다.
 
 ```bash
-sudo -u postgres pg_dump -Fc -b -e plpgsql -N datadog <db> > <db>.dump
+for db in $(sudo -u postgres psql -XAtc "SELECT datname FROM pg_database WHERE datallowconn AND NOT datistemplate AND datname <> 'postgres'"); do
+  sudo -u postgres pg_dump -Fc -b -e plpgsql -N datadog "$db" > "$db.dump" || { echo "$db 덤프 실패"; break; }
+done
+ls -l ./*.dump
 ```
 
 `-e plpgsql`은 `pg_stat_statements`를, `-N datadog`은 모니터링 함수를 뺀다. 서비스 역할은 두 객체를 만들 수 없어서 덤프에 있으면 복원이 실패한다. `-b`가 없으면 `-e` 때문에 large object가 오류 없이 빠진다. `plpgsql`과 `pg_stat_statements` 외의 확장을 쓰는 DB는 그 확장도 `-e`로 추가한다.
 
-백업 파일을 인스턴스 밖의 안전한 저장소로 옮긴다. 이 파일로 복원할 때는 [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)의 복원 명령에서 `pg_dump` 대신 `cat <db>.dump`를 쓴다.
+백업 파일을 인스턴스 밖의 안전한 저장소로 옮긴다. 백업 파일을 복원할 때는 [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)를 따르되 임시 인스턴스를 띄우지 않는다. 3단계의 `pg_dump` 줄은 다음 명령으로 바꾼다. `postgres` 사용자는 `/home/ubuntu`를 읽을 수 없으므로 `cat`은 `sudo` 없이 실행한다.
+
+```bash
+cat <db>.dump \
+  | sudo -u postgres pg_restore --exit-on-error --single-transaction --no-owner --role=<role> -d <db>_restore
+```
+
+새 호스트에서는 [서비스 DB 추가 런북](postgresql-service-db.md)으로 역할을 먼저 만든다. 이름을 바꿀 때는 이전 DB가 없으므로 `<db>_restore`를 `<db>`로 바꾸는 문장만 실행한다.
 
 ### 3. 서비스 DB 하나 되돌리기
 
@@ -99,7 +109,7 @@ sudo -u postgres pg_dump -Fc -b -e plpgsql -N datadog <db> > <db>.dump
 
 서비스를 먼저 멈춘다. 네 서비스는 기동할 때 마이그레이션을 실행하고, `potato-diary`와 `domain-backend`는 DB에 저장된 예약 작업을 이어서 처리한다. 서비스를 켠 채 되돌리면 지금 쓰는 사진을 지우거나 이미 처리한 작업을 다시 실행한다.
 
-1. `projects/<service>/prod/values.yaml`에 `replicas: 0`을 커밋한다. 배포가 원인이면 `image.version`도 백업 시각 이전 값으로 되돌린다. `kubectl -n prod get pods -l app.kubernetes.io/instance=<service>`에 파드가 없는지 확인한다. 봇이 새 이미지를 커밋하지 않도록, 서비스를 다시 열 때까지 서비스 저장소에 머지하지 않는다. `garm`은 [러너 런북](garm.md#롤백)대로 컨트롤러를 멈춘다.
+1. `projects/<service>/prod/values.yaml`에 `replicas: 0`을 커밋한다. 배포가 원인이면 `image.version`도 백업 시각 이전 값으로 되돌린다. `kubectl -n prod get pods -l app.kubernetes.io/instance=<service>`에 파드가 없는지 확인한다. 봇이 새 이미지를 커밋하지 않도록, 서비스를 다시 열 때까지 서비스 저장소에 머지하지 않는다. `garm`은 `system/garm/deployment.yaml`에 `replicas: 0`을 커밋하고 ArgoCD에서 `garm` 앱을 수동으로 sync한다.
 2. [백업 내용 검증](#1-백업-내용-검증)의 임시 인스턴스 기동까지 수행한다.
 3. 새 DB를 만들고 임시 인스턴스의 데이터를 바로 복원한다.
 
@@ -108,7 +118,10 @@ sudo -u postgres pg_dump -Fc -b -e plpgsql -N datadog <db> > <db>.dump
    sudo -u postgres psql -c 'CREATE DATABASE <db>_restore OWNER <role>'
    sudo -u postgres pg_dump -h /tmp/pgrestore-sock -p 5433 -Fc -b -e plpgsql -N datadog <db> \
      | sudo -u postgres pg_restore --exit-on-error --single-transaction --no-owner --role=<role> -d <db>_restore
+   sudo -u postgres vacuumdb --analyze-only -d <db>_restore
    ```
+
+   덤프에는 쿼리 계획에 쓰는 통계가 들어가지 않아 `vacuumdb`로 다시 만든다.
 
 4. 덤프에는 DB 접속 권한과 `ALTER DATABASE ... SET` 설정이 들어가지 않는다. `garm`이면 다른 역할의 접속을 막는다.
 
@@ -139,11 +152,11 @@ sudo -u postgres pg_dump -Fc -b -e plpgsql -N datadog <db> > <db>.dump
 |---|---|---|
 | `<db>_restore`가 이미 있다 | 끝나지 않은 이전 시도가 남긴 DB다 | 내용을 확인하고 지운 뒤 3단계부터 다시 한다 |
 | 이름을 바꿀 때 `is being accessed by other users`가 나온다 | 두 DB의 이름이 그대로다 | `pg_stat_activity`에서 남은 접속을 찾아 없앤 뒤 8단계를 다시 한다 |
-| 되돌린 DB의 데이터가 맞지 않다 | `<db>_broken_<시각>`에 이전 데이터가 있다 | 다른 백업으로 1단계부터 다시 한다 |
+| 되돌린 DB의 데이터가 맞지 않다 | `<db>_broken_<시각>`에 이전 데이터가 있다 | 10단계로 임시 인스턴스와 시험 볼륨을 정리하고 다른 백업으로 1단계부터 다시 한다. 정리하지 않으면 이전 백업을 다시 복사한다 |
 
 #### 서비스별 재개 준비
 
-백업 뒤에 로그아웃한 세션도 되살아난다. 침해 사고면 그 서비스의 세션을 모두 지운 뒤 연다.
+백업 뒤에 처리한 탈퇴와 삭제가 되돌아간다. 이름을 바꾸기 전에 이전 DB에서 백업 시각 이후의 탈퇴와 삭제를 찾아 `<db>_restore`에 다시 적용한다. 로그아웃한 세션도 되살아난다. 침해 사고면 그 서비스의 세션을 모두 지운다.
 
 | DB | 재개 전에 할 일 |
 |---|---|
