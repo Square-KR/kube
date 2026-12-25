@@ -5,12 +5,13 @@
 | 우선순위 | 항목 | 내용 | 출처 |
 |---|---|---|---|
 | 높음 | 시스템 파드 resource requests | `kube-system`을 제외한 시스템 컨테이너 대부분이 requests 없이 BestEffort로 실행된다. 스케줄러가 노드 여유를 판단하지 못해 한 노드에 몰릴 수 있다. 2026-11-19 kubelet 무응답의 배경이다 | [저장소와 클러스터 정리](incidents/2026-11-19-repo-and-cluster-cleanup.md) |
-| 중간 | PostgreSQL 운영 볼륨 교체 절차 | [운영 볼륨 복원](runbooks/postgresql-backup.md#4-운영-볼륨-복원)의 명령은 로컬에서만 실행했다. 점검 시간을 잡아 운영에서 디렉터리 교체와 되돌리기를 시험한다. 볼륨을 잃은 경우는 state 사본으로 `terraform plan`만 확인했다 | [PostgreSQL 볼륨 백업 복원 시험](incidents/2026-11-19-postgresql-restore-test.md) |
+| 중간 | PostgreSQL 복원 시험 정리 | 2026-12-26 정기 백업이 생긴 것을 확인하고 DB 호스트의 `main.old_202612251547`과 수동 백업 `squarek8s-postgres-r5-test`를 지운다. 수동 백업은 만료되지 않는다 | [모든 서비스 DB를 되돌리는 절차 시험](incidents/2026-12-25-postgresql-full-restore-test.md) |
 | 중간 | DB 호스트 Datadog 태그 | 호스트 Agent의 `env:dev` 태그가 prod `honami` DB 지표에도 붙는다 | [시크릿 자동 재시작 실패, 노드 CPU 포화, 시스템 구성 정리](incidents/2026-11-19-gitops-drift-and-node-cpu.md) |
 | 중간 | prod honami 단일 레플리카 | replicas 1이라 노드 drain 때 약 1분 503이 난다. replicas 2와 노드별 분산을 검토한다. 새 노드의 이미지 pull 시간도 영향을 준다 | [OKE 1.37 업그레이드와 시스템 컴포넌트 정리](incidents/2026-11-19-oke-1.37-upgrade.md) |
 | 중간 | cert-manager 1.22 | 1.21.3이 지원하는 Kubernetes는 1.33부터 1.36까지다. 1.37을 지원 목록에 올린 1.22가 나오면 올린다 | [OKE 1.37 업그레이드와 시스템 컴포넌트 정리](incidents/2026-11-19-oke-1.37-upgrade.md) |
 | 중간 | OCI 보안 목록 잔여 규칙 | Cloud Controller가 예전에 추가한 NodePort 규칙(worker ingress 3건, public egress 3건)이 남아 있다. `terraform/main.tf`의 `ignore_changes`를 빼고 plan으로 삭제 범위를 확인한 뒤 정리한다 | [저장소와 클러스터 정리](incidents/2026-11-19-repo-and-cluster-cleanup.md) |
 | 중간 | 덤프 만료 확인 | `squarek8s-postgres-dumps`의 30일 만료 규칙이 실제로 지우는지 확인하지 않았다. 2027-01-26 이후 가장 오래된 덤프가 30일 안팎인지 목록으로 확인한다 | [PostgreSQL 백업과 복원 런북](runbooks/postgresql-backup.md#2-논리-백업) |
+| 낮음 | PostgreSQL 볼륨을 잃은 경우의 복원 | [볼륨을 잃은 경우](runbooks/postgresql-backup.md#볼륨을-잃은-경우)는 state 사본으로 `terraform plan`만 확인했다. DB 호스트를 새로 만들 일이 있을 때 함께 시험한다 | [모든 서비스 DB를 되돌리는 절차 시험](incidents/2026-12-25-postgresql-full-restore-test.md) |
 | 낮음 | SELinux 모드 불일치 | 워커의 `/etc/selinux/config`는 `enforcing`인데 런타임은 `Permissive`다. Enforcing 전환은 hostPath를 쓰는 모든 워크로드를 검증한 뒤에 한다 | [워커 노드 DiskPressure](incidents/2026-09-10-disk-pressure.md) |
 | 낮음 | ArgoCD admin 계정 | `argocd-initial-admin-secret`이 남아 있고 admin 계정을 그대로 쓴다 | [시크릿 자동 재시작 실패, 노드 CPU 포화, 시스템 구성 정리](incidents/2026-11-19-gitops-drift-and-node-cpu.md) |
 | 낮음 | ClusterSecretStore 범위 | `aws-ssm`을 모든 네임스페이스가 쓸 수 있다 | [시크릿 자동 재시작 실패, 노드 CPU 포화, 시스템 구성 정리](incidents/2026-11-19-gitops-drift-and-node-cpu.md) |
