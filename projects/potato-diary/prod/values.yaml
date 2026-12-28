@@ -1,5 +1,5 @@
 image:
-  version: "dcef559a"
+  version: "1d2495d8"
 resources:
   memory: "512Mi"
 env:
