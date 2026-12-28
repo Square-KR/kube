@@ -1,5 +1,5 @@
 image:
-  version: "2902b31c-52085063309-1"
+  version: "0dea41c5-52249195253-1"
 resources:
   cpu: "50m"
   memory: "512Mi"
