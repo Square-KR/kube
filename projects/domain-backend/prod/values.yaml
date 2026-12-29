@@ -3,7 +3,7 @@ healthCheck:
   liveness: /actuator/health
   readiness: /actuator/health
 image:
-  version: "acbe79b8"
+  version: "18cf9796"
 resources:
   memory: "1Gi"
 env:
