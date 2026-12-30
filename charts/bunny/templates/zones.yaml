@@ -1,4 +1,5 @@
 {{- $hosts := dict -}}
+{{- $callbacks := dict "domain-backend" "/auth/oauth/google/callback" "honami" "/api/auth/callback/google" -}}
 {{- range $project, $options := .Values.zones }}
 {{- if not (regexMatch "^[a-z0-9][a-z0-9-]{0,40}[a-z0-9]$" $project) }}{{ fail "invalid project name" }}{{ end }}
 {{- $app := fromYaml (required (printf "missing project %s" $project) (get $.Values.projects $project)) }}
@@ -169,6 +170,23 @@ spec:
       - type: Url
         matchType: MatchAny
         patterns: ["https://{{ $host }}/*"]
+{{- with get $callbacks $project }}
+{{ include "bunny.resource" (merge (dict "kind" "Edgerule" "name" (printf "%s-google-callback" $zone)) $ctx) }}
+    # WAF 규칙 930120이 정상 Google OAuth 콜백을 차단하므로 해당 경로의 GET 요청만 제외한다.
+    enabled: true
+    description: Allow Google OAuth callback
+    priority: 4
+    matchType: MatchAll
+    actions:
+      - type: DisableWAF
+    triggers:
+      - type: Url
+        matchType: MatchAny
+        patterns: ["https://{{ $host }}{{ . }}"]
+      - type: RequestMethod
+        matchType: MatchAny
+        patterns: [GET]
+{{- end }}
 {{ if ne $stage "off" }}
 {{ include "bunny.resource" (merge (dict "kind" "Hostname" "name" $zone "attachOnly" (not $managed)) $ctx) }}
     name: {{ $host | quote }}
