@@ -13,13 +13,7 @@ route:
     - potato-api-prod.sqr.kr
   sectionName: sqr-kr-wildcard-https
   additionalSectionNames:
-    - edge-sqr-kr-wildcard-https
     - bunny-potato-diary-https
 
-cloudfront:
-  cache:
-    enabled: false
-  security:
-    profile: api
-    wafProfile: standard
-    blockedUserAgents: []
+bunny:
+  profile: api

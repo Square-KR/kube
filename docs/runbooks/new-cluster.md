@@ -18,10 +18,6 @@ OCI 인프라 생성부터 GitOps 부트스트랩과 DNS 변경까지 새 클러
   - `/infrastructure/bunny/controllers/cdn`
   - `/infrastructure/bunny/origin/url`
   - `/infrastructure/bunny/origin/<서비스>/verify`
-  - `/infrastructure/cloudfront/sqr.kr/origin-key`
-  - `/infrastructure/cloudfront/mllm.kr/origin-key`
-  - `/infrastructure/cloudfront/controllers/waf`
-  - `/infrastructure/cloudfront/controllers/distribution`
   - `/infrastructure/datadog/api-key`
   - `/infrastructure/datadog/postgresql-password`
 
@@ -60,8 +56,6 @@ terraform output -raw bunny_lb_nsg_ids
 ```
 
 새 워커와 Bastion의 부트 볼륨은 [워커 교체](oke-upgrade.md#4-워커-교체)의 VPU 갱신 절차대로 처리한다. 각 인스턴스에 연결한 부트 볼륨만 대상으로 삼는다.
-
-OKE NAT 공인 IP가 바뀌면 [CloudFront 관리 권한](cloudfront.md#관리-권한과-원본-대역)의 출발지 제한을 갱신한다.
 
 ### 2. kubeconfig 생성
 

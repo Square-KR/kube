@@ -15,12 +15,12 @@ Square-KR의 OCI OKE 클러스터를 ArgoCD App-of-Apps로 운영하는 GitOps �
 
 바꾸면 장애로 이어지는 설정은 `scripts/check-invariants.sh`와 `scripts/check-repo-conventions.sh`가 검사한다. 각 설정을 지키는 이유는 설정 옆 주석에 있다. 검사가 닿지 않는 조건은 다음과 같다.
 
-- 공개 LB는 [`envoy-bunny`](networking/gateway/envoy-bunny.yaml) 하나다. 80과 443은 Cloudflare IPv4에서만 받는다. 9443은 Bunny IPv4에서만 받고 [호스트별 키](networking/gateway/bunny.yaml)를 검증한다. EnvoyProxy의 Service는 `ClusterIP`로 유지한다. 8443은 외부에 열지 않는다. NSG와 security list에 `0.0.0.0/0` 허용 규칙을 넣지 않는다.
+- 공개 LB는 [`envoy-bunny`](networking/gateway/envoy-bunny.yaml) 하나다. 80과 443은 Cloudflare IPv4에서만 받는다. 9443은 Bunny IPv4에서만 받고 [호스트별 키](networking/gateway/bunny.yaml)를 검증한다. EnvoyProxy의 Service는 `ClusterIP`로 유지한다. NSG와 security list에 `0.0.0.0/0` 허용 규칙을 넣지 않는다.
 - PostgreSQL 원격 관리는 Tailscale subnet route로만 한다. OCI 콘솔에서도 공인 5432를 열지 않는다.
 
 ## 운영 가드레일
 
-- Bunny 원본 주소는 AWS SSM의 `/infrastructure/bunny/origin/url`에 `SecureString`으로 저장한다. Git, 로그, 공개 DNS에 원본 IP를 남기지 않는다. 기존 CloudFront 원본 A 레코드를 복원하지 않는다.
+- Bunny 원본 주소는 AWS SSM의 `/infrastructure/bunny/origin/url`에 `SecureString`으로 저장한다. Git, 로그, 공개 DNS에 원본 IP를 남기지 않는다.
 - 비밀번호, 토큰, 개인 키를 YAML, Terraform, 스크립트, 문서에 넣지 않는다. 클러스터 시크릿은 ExternalSecret과 AWS SSM으로 넣는다. PostgreSQL 관리자 비밀번호는 로컬 macOS 키체인에 둔다.
 - Terraform은 기존 OCI Object Storage backend의 state로 `plan`을 확인한 뒤 apply한다. 빈 state로 apply하지 않는다.
 - `terraform destroy` 전에 PostgreSQL `pg_dump`와 Block Volume 영향을 확인한다.
@@ -42,7 +42,6 @@ Square-KR의 OCI OKE 클러스터를 ArgoCD App-of-Apps로 운영하는 GitOps �
 | Envoy LB NSG 재생성 | [원본 접근 대역 갱신](docs/runbooks/bunny-origin-nsg.md)에 따라 `terraform output -raw bunny_lb_nsg_ids`를 `networking/gateway/envoy-bunny.yaml`의 NSG 어노테이션에 넣는다 |
 | Envoy LB 재생성 | [원본과 DNS 변경](docs/runbooks/new-cluster.md#5-원본과-dns-변경)에 따라 SSM의 공용 원본 주소와 ArgoCD의 프록시 A 레코드를 갱신한다. 공개 앱의 CNAME은 유지한다 |
 | Bunny 원본 IP 대역 | [원본 접근 대역 갱신](docs/runbooks/bunny-origin-nsg.md)에 따라 IPv4 목록을 갱신하고 Terraform plan과 apply를 수행한다 |
-| OKE NAT 공인 IP 변경 | [CloudFront 관리 권한](docs/runbooks/cloudfront.md#관리-권한과-원본-대역)의 출발지 제한을 갱신한다 |
 | Cloudflare IP 대역 | `terraform/main.tf`의 `cloudflare_ipv4_cidrs`를 고치고 apply한다 |
 | 새 도메인 | [서비스 배포 규칙](projects/AGENTS.md)에 따라 Gateway 리스너와 라우트, 원본 인증을 확인한다. [Bunny 호스트 등록](charts/bunny/README.md)과 인증서 검증 후 DNS 전용 CNAME을 만든다. README "현재 구성"을 고친다 |
 | Envoy Gateway 차트 버전 | ArgoCD는 `gateway.envoyproxy.io` CRD를 관리하지 않는다. 같은 버전의 CRD를 먼저 수동으로 적용한다 |

@@ -24,8 +24,7 @@
 
 ## 복구
 
-- 기존 LB를 해제하기 전에는 이전 경로로 HTTPS와 원본 응답을 확인한 뒤 해당 호스트의 CNAME을 복원한다. DNS 캐시가 만료될 때까지 두 경로를 유지한다.
-- 기존 LB를 해제한 뒤에는 CNAME만 되돌려도 CloudFront가 원본에 연결할 수 없다. Bunny 경로를 유지한다. [CloudFront 복구 조건](../../docs/runbooks/cloudfront.md#롤백)에 따라 별도 원본을 준비한다. 해제한 IP를 재사용하거나 Bunny 원본 IP를 DNS에 공개하지 않는다.
+- 장애가 발생하면 해당 서비스의 마지막 정상 설정을 Git에서 복원한다. ArgoCD 동기화 후 원본 응답과 공개 HTTPS 요청을 확인한다. Bunny 원본 IP를 DNS에 공개하지 않는다.
 - `hostnameStage`를 `"off"`로 바꿔도 기존 호스트는 남는다. ArgoCD 자동 정리와 Crossplane의 외부 리소스 삭제 권한을 꺼 두었다.
 
 ## 로컬 검증
