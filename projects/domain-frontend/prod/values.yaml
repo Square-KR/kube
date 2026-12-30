@@ -15,3 +15,5 @@ route:
   hostnames:
     - sqr.kr
   sectionName: sqr-kr-apex-https
+  additionalSectionNames:
+    - edge-sqr-kr-apex-https
