@@ -4,7 +4,7 @@
 
 국내 사용자가 해외 엣지를 경유할 때 생기는 지연을 줄인다. 아래 네 호스트의 HTTP 요청은 CloudFront와 AWS WAF를 거쳐 OCI 서울의 Envoy로 보낸다. 웹과 API 주소, OKE, PostgreSQL, ArgoCD 배포 방식은 유지한다. Cloudflare는 권한 DNS, cert-manager의 DNS 인증, 운영 도구 프록시를 맡는다. Potato Diary의 R2 사진 저장소와 내부 서비스 통신은 이번 범위에서 제외한다.
 
-[헬스체크 측정 기록](incidents/2026-12-30-cloudfront-probe.md)에서 API 첫 응답 시간 중앙값은 683.4ms에서 85.2ms로 줄었다. 이때 CloudFront가 기존 Cloudflare 프록시를 거쳐 원본에 접속했다. CloudFront가 OCI로 직접 연결할 때의 성능과 통신사별 엣지는 새로 측정해야 한다.
+[헬스체크 측정 기록](incidents/2026-12-30-cloudfront-probe.md)에서 API 첫 응답 시간 중앙값은 683.4ms에서 85.2ms로 줄었다. 이때 CloudFront가 기존 Cloudflare 프록시를 거쳐 원본에 접속했다. [운영 전환 기록](incidents/2026-12-30-cloudfront-cutover.md)에 OCI로 직접 연결한 결과와 통신사별 엣지를 정리했다.
 
 ## 배포와 전환 순서
 
