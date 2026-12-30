@@ -3,6 +3,8 @@ kind: Application
 metadata:
   name: bunny-platform
   namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
   labels:
     app.kubernetes.io/part-of: system
     app.kubernetes.io/component: infrastructure
@@ -12,6 +14,9 @@ spec:
     repoURL: https://github.com/Square-KR/kube
     targetRevision: HEAD
     path: charts/bunny-platform
+    helm:
+      valuesObject:
+        enabled: true
   destination:
     server: https://kubernetes.default.svc
     namespace: bunny
@@ -19,6 +24,13 @@ spec:
     automated:
       selfHeal: true
       prune: false
+    # 상위 앱의 동기화가 끝나도 Crossplane이 CRD를 등록하는 데 시간이 걸린다.
+    retry:
+      limit: 8
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 1m
     syncOptions:
       - ServerSideApply=true
       - CreateNamespace=true

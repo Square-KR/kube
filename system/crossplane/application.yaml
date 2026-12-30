@@ -16,14 +16,14 @@ spec:
       valuesObject:
         resourcesCrossplane:
           requests:
-            cpu: 100m
+            cpu: 50m
             memory: 256Mi
           limits:
             cpu: 500m
             memory: 1Gi
         resourcesRBACManager:
           requests:
-            cpu: 50m
+            cpu: 20m
             memory: 128Mi
           limits:
             cpu: 250m
