@@ -16,52 +16,56 @@ if [[ "$DRY_RUN" != "true" && "$DRY_RUN" != "false" ]]; then
   exit 1
 fi
 
-if ! command -v gh >/dev/null 2>&1; then
-  echo "gh CLI is required" >&2
+for cmd in gh jq helm yq; do
+  command -v "$cmd" >/dev/null 2>&1 || { echo "$cmd is required" >&2; exit 1; }
+done
+
+chart="$(dirname "$0")/../charts/app"
+registry="ghcr.io/$(tr '[:upper:]' '[:lower:]' <<<"$ORG")/"
+images=()
+
+# 한 환경이라도 렌더링에 실패하면 배포 태그가 빠질 수 있어 모든 환경을 확인한 뒤 정리를 시작한다.
+shopt -s nullglob
+for values_file in projects/*/*/values.yaml; do
+  service="$(cut -d/ -f2 <<<"$values_file")"
+  env="$(cut -d/ -f3 <<<"$values_file")"
+  values_args=()
+  [[ -f "projects/${service}/values.yaml" ]] && values_args+=(-f "projects/${service}/values.yaml")
+  values_args+=(-f "$values_file")
+
+  if ! image="$(
+    helm template "$service" "$chart" -n "$env" "${values_args[@]}" |
+      yq -er 'select(.kind == "Rollout") | .spec.template.spec.containers[] | select(.name == "app") | .image'
+  )" || [[ ! "$image" =~ ^[^[:space:]@]+:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
+    echo "Expected one tagged Rollout app image for ${values_file}" >&2
+    exit 1
+  fi
+  repository="$(tr '[:upper:]' '[:lower:]' <<<"${image%:*}")"
+  [[ "$repository" == "$registry"* ]] || continue
+  package="${repository#"$registry"}"
+  if [[ ! "$package" =~ ^[a-z0-9]+(([._-]+|/)[a-z0-9]+)*$ ]]; then
+    echo "Invalid GHCR package for ${values_file}" >&2
+    exit 1
+  fi
+  images+=("$package:${image##*:}")
+done
+
+if (( ${#images[@]} == 0 )); then
+  echo "No deployed GHCR packages found for ${ORG}" >&2
   exit 1
 fi
 
-if ! command -v jq >/dev/null 2>&1; then
-  echo "jq is required" >&2
-  exit 1
-fi
+deployed="$(printf '%s\n' "${images[@]}" | jq -Rn '
+  reduce (inputs | split(":")) as [$package, $tag] ({}; .[$package] += [$tag])
+')"
 
-if ! command -v ruby >/dev/null 2>&1; then
-  echo "ruby is required" >&2
-  exit 1
-fi
-
-deployed_tags_for_package() {
-  local package="$1"
-
-  find projects -path '*/values.yaml' -type f | sort | while IFS= read -r values_file; do
-    ruby -ryaml -e '
-      package = ARGV.fetch(0)
-      data = YAML.load_file(ARGV.fetch(1)) || {}
-      image = data.fetch("image", {}) || {}
-      name = image["name"].to_s
-      version = image["version"].to_s
-      puts version if !version.empty? && name.split("/").last == package
-    ' "$package" "$values_file"
-  done
-}
-
-packages_from_values() {
-  find projects -path '*/values.yaml' -type f | sort | while IFS= read -r values_file; do
-    ruby -ryaml -e '
-      data = YAML.load_file(ARGV.fetch(0)) || {}
-      image = data.fetch("image", {}) || {}
-      name = image["name"].to_s
-      puts name.split("/").last if name.start_with?("ghcr.io/")
-    ' "$values_file"
-  done | sed '/^$/d' | sort -u
-}
-
-packages_from_values | while IFS= read -r package; do
-  echo "Checking ${package}"
+jq -r 'keys[]' <<<"$deployed" | while IFS= read -r package; do
+  protected="$(jq -c --arg package "$package" '(.[$package] + ["latest"]) | unique' <<<"$deployed")"
+  echo "Checking ${package} protected_tags=${protected}"
+  versions_url="/orgs/${ORG}/packages/${PACKAGE_TYPE}/${package//\//%2F}/versions"
 
   versions_error_file="$(mktemp)"
-  if ! versions_json="$(gh api --paginate --slurp "/orgs/${ORG}/packages/${PACKAGE_TYPE}/${package}/versions?per_page=100" 2>"$versions_error_file")"; then
+  if ! versions_json="$(gh api --paginate --slurp "${versions_url}?per_page=100" 2>"$versions_error_file")"; then
     cat "$versions_error_file" >&2
     rm -f "$versions_error_file"
     echo "::error::Cannot access GHCR package ${ORG}/${package}. Grant this workflow repository Admin access in Package settings > Manage Actions access." >&2
@@ -69,14 +73,8 @@ packages_from_values | while IFS= read -r package; do
   fi
   rm -f "$versions_error_file"
 
-  protected_tags_file="$(mktemp)"
-  {
-    echo "latest"
-    deployed_tags_for_package "$package"
-  } | sed '/^$/d' | sort -u >"$protected_tags_file"
-
   deletable_json="$(
-    jq --slurpfile protected <(jq -R . "$protected_tags_file" | jq -s .) --argjson keep "$KEEP" '
+    jq --argjson protected "$protected" --argjson keep "$KEEP" '
       add
       # 태그 없는 버전은 multi-arch 이미지의 플랫폼별 child manifest일 수 있어 삭제하지 않는다.
       | map(select((.metadata.container.tags // []) | length > 0))
@@ -86,7 +84,7 @@ packages_from_values | while IFS= read -r package; do
       | map(select(
           .rank > $keep
           and ((.metadata.container.tags // []) as $tags
-            | all($protected[0][]; . as $protected_tag | ($tags | index($protected_tag) | not)))
+            | all($protected[]; . as $protected_tag | ($tags | index($protected_tag) | not)))
         ))
     ' <<<"$versions_json"
   )"
@@ -95,7 +93,6 @@ packages_from_values | while IFS= read -r package; do
 
   if [[ "$delete_count" == "0" ]]; then
     echo "No old versions to delete for ${package}"
-    rm -f "$protected_tags_file"
     continue
   fi
 
@@ -105,9 +102,7 @@ packages_from_values | while IFS= read -r package; do
         echo "Would delete ${package} version=${version_id} created_at=${created_at} tags=${tags}"
       else
         echo "Deleting ${package} version=${version_id} created_at=${created_at} tags=${tags}"
-        gh api --method DELETE "/orgs/${ORG}/packages/${PACKAGE_TYPE}/${package}/versions/${version_id}"
+        gh api --method DELETE "${versions_url}/${version_id}"
       fi
     done
-
-  rm -f "$protected_tags_file"
 done

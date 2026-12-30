@@ -27,10 +27,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: azure/setup-helm@v4
+        with:
+          version: v4.1.0
+
       - name: Cleanup old GHCR package versions
         env:
           GH_TOKEN: ${{ github.token }}
           ORG: Square-KR
           KEEP: ${{ inputs.keep || 5 }}
-          DRY_RUN: ${{ inputs.dry_run || 'false' }}
-        run: ./scripts/cleanup-ghcr.sh
+          # 백업 시점으로 복구할 이미지의 보존 기준을 정할 때까지 정기 실행에서는 삭제하지 않는다.
+          DRY_RUN: >-
+            ${{ github.event_name != 'workflow_dispatch' ||
+                github.ref != 'refs/heads/main' ||
+                github.run_attempt != '1' ||
+                github.event.inputs.dry_run != 'false' }}
+        run: |
+          set -euo pipefail
+          if [[ "$DRY_RUN" == "false" ]]; then
+            checkout_sha="$(git rev-parse HEAD)"
+            main_sha="$(git ls-remote --exit-code origin refs/heads/main | cut -f1)"
+            if [[ "$checkout_sha" != "$main_sha" ]]; then
+              echo "::error::Checkout is stale. Start a new cleanup run on main."
+              exit 1
+            fi
+          fi
+          ./scripts/cleanup-ghcr.sh
