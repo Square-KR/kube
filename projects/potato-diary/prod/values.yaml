@@ -14,3 +14,11 @@ route:
   sectionName: sqr-kr-wildcard-https
   additionalSectionNames:
     - edge-sqr-kr-wildcard-https
+
+cloudfront:
+  cache:
+    enabled: false
+  security:
+    profile: api
+    wafProfile: standard
+    blockedUserAgents: []

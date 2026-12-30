@@ -17,7 +17,7 @@
 | 3 | A | `potato-api-prod.sqr.kr` | `/readyz`, 앱 로그인과 세션 갱신, Apple과 Google 인증, 사진 서명 URL 발급과 R2 업로드 |
 | 4 | B | `mllm.kr` | `/api/health`, Better Auth 로그인, 학교 계정 연동, 피드백과 IP별 요청 제한 |
 
-웹을 먼저 옮기면 API와 결제 경로를 그대로 둔 채 브라우저에서 전환 결과를 검증할 수 있다. 배포 A에 속하는 앱들은 캐시를 끄고 같은 원본에 호스트를 전달한다. 경로가 같은 서로 다른 서비스도 Envoy가 호스트로 구분한다. 정적 파일 캐시는 전환 후 별도 검토한다.
+웹을 먼저 옮기면 API와 결제 경로를 그대로 둔 채 브라우저에서 전환 결과를 검증할 수 있다. 배포 A는 같은 원본에 호스트를 전달한다. 경로가 같은 서로 다른 서비스도 Envoy가 호스트로 구분한다. 정적 파일만 별도 캐시 동작을 사용한다.
 
 [GARM 웹훅](../system/garm/webhook.yaml) `garm.sqr.kr`과 [ArgoCD](../networking/gateway/argocd-httproute.yaml) `argocd.sqr.kr`은 기존 Cloudflare 프록시와 Gateway를 계속 사용한다. 두 호스트는 새 리스너와 배포 별칭에서 제외한다.
 
@@ -43,7 +43,7 @@ OCI 서울의 [기존 LB](../networking/gateway/envoy.yaml)에 NSG 두 개를 �
 | `honami` | `src/lib/client-ip.ts`, `src/features/auth/auth.ts` | 인증과 피드백에서 같은 IP 판정 |
 | `potato-diary` | `apps/server/src/auth.ts` | Better Auth가 사용자별 IP를 구분하는지 확인 |
 
-CloudFront는 `CachingDisabled`와 [AllViewer](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-managed-origin-request-policies.html)를 쓴다. 쿠키와 인증 헤더, 쿼리를 전달한다. 지원하는 오류 응답의 최소 캐시 시간도 0초다. 로그인, 결제, 업로드는 헬스체크로 검증할 수 없다. 실제 결제를 재전송하지 않고 테스트 계정과 샌드박스를 사용한다. 앱의 개인정보 처리방침에 적힌 Cloudflare 중계 설명도 실제 처리 경로와 대조한다.
+기본 경로는 `CachingDisabled`와 [AllViewer](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-managed-origin-request-policies.html)를 쓴다. 쿠키와 인증 헤더, 쿼리를 전달한다. 지원하는 오류 응답의 최소 캐시 시간도 0초다. 로그인, 결제, 업로드는 헬스체크로 검증할 수 없다. 실제 결제를 재전송하지 않고 테스트 계정과 샌드박스를 사용한다. 앱의 개인정보 처리방침에 적힌 Cloudflare 중계 설명도 실제 처리 경로와 대조한다.
 
 ## 용량과 비용
 
@@ -59,3 +59,27 @@ CloudFront는 `CachingDisabled`와 [AllViewer](https://docs.aws.amazon.com/Amazo
 2. NSG 연결 전에 두 Envoy에서 키 누락과 배포 간 키 혼용을 거부하는지 확인한다. NSG 연결 후 `curl --connect-to`로 각 공개 호스트의 SNI와 주소를 유지한 채 배포에 접속한다. TLS, 헬스체크, 화면, API, 세션과 CORS 응답을 기존 경로와 비교한다.
 3. 표 순서로 프록시 A 레코드를 해당 배포의 DNS 전용 CNAME으로 교체한다. 루트 도메인은 [CNAME 평탄화](https://developers.cloudflare.com/dns/manage-dns-records/how-to/create-zone-apex/)를 쓴다. 기존 MX와 TXT는 유지한다. 각 호스트의 DNS와 HTTPS 응답을 확인한 뒤 다음 호스트로 넘어간다.
 4. 인증 우회, 세션 혼입이나 정상 웹훅 검증 실패가 발생하면 중단한다. 외부 검사에서 3회 연속 실패해도 이전 경로로 복구한다. 해당 호스트만 기존 LB 공인 IP를 가리키는 Cloudflare 프록시 A 레코드로 되돌린다. DNS 캐시가 만료될 때까지 두 경로를 유지한다. 다른 서비스가 공유하는 배포를 삭제하지 않는다.
+
+## 프로젝트별 설정
+
+각 프로젝트의 `projects/<서비스>/prod/values.yaml`에서 `cloudfront`를 선언한다. [중앙 Application](../networking/cloudfront/application.yaml)이 파일을 각각 읽고 [Helm chart](../charts/cloudfront/)가 배포 단위로 묶는다. 서비스별 Application은 공유 리소스를 수정하지 않는다.
+
+| 설정 | 범위와 동작 |
+|---|---|
+| `cache.enabled` | 웹에서만 켤 수 있다. 끄면 다음 조정에서 배포의 정적 파일 캐시 동작을 제거한다. 브라우저 캐시는 별개다 |
+| `cache.paths` | 공개 빌드 파일인 `/_next/static/*`만 허용한다. HTML, 이미지 최적화, 로그인, API는 기본 동작에 남긴다 |
+| `security.profile` | `web`은 정적 파일을 허용한다. `api`는 같은 배포에서 웹의 정적 파일 경로로 접근하면 404를 반환한다 |
+| `security.blockedUserAgents` | 해당 호스트에서 대소문자 구분 없이 지정한 문자열을 포함하는 요청을 403으로 거부한다. 빈 배열이면 허용한다. 이 검사는 실제 크롤러의 신원을 증명하지 않는다 |
+| `security.wafProfile` | [공유 프로필](../charts/cloudfront/values.yaml)에서 하나를 고른다. 같은 배포의 호스트끼리 다르면 Helm 렌더링을 중단한다 |
+
+`wafProfiles`에서 `requestsPerFiveMinutes`는 한 배포에 들어오는 동일 IP의 요청을 합산한다. 관리형 그룹의 `enforce`는 AWS의 개별 규칙 동작을 따르고 `count`는 그룹의 차단 결과를 집계로 바꾼다. 지표와 샘플링은 꺼져 있다. [Free 요금제](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/flat-rate-pricing-plan.html)는 헤더에 따른 WAF 분기를 지원하지 않는다.
+
+정적 파일은 [UseOriginCacheControlHeaders-QueryStrings](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-managed-cache-policies.html)를 쓴다. 최소 TTL과 기본 TTL은 0초다. 원본의 캐시 지시를 최대 1년까지 반영한다. 호스트와 쿼리를 캐시 키로 구분하고 정적 요청에서만 쿠키와 인증 헤더를 제거한다. 공유 배포에 앱을 추가할 때는 경로가 다른 서비스의 응답을 캐싱하지 않는지 먼저 검증한다.
+
+## 관리 경계
+
+[ACK](../networking/ack-wafv2/application.yaml)가 기존 웹 ACL을 인수한다. 삭제 정책은 `retain`이고 IAM은 생성과 삭제를 허용하지 않는다. CloudFront 배포의 원본 헤더는 ACK의 일반 문자열 필드에 노출될 수 있다. 대신 [조정 작업](../charts/cloudfront/reconcile.py)이 AWS 설정을 메모리에서 읽어 함수와 정적 파일 동작만 갱신한다. 원본 키를 Git과 ConfigMap에 쓰지 않는다. DNS, 인증서, 배포 생성과 Free 구독은 이 작업의 범위 밖이다.
+
+컨트롤러 두 개는 전용 IAM 사용자와 서울 리전 SSM의 `/infrastructure/cloudfront/controllers/` 아래 SecureString을 각각 사용한다. [권한 준비 스크립트](../scripts/cloudfront-access.py)는 OKE NAT의 공인 IPv4 한 개에서만 지정한 AWS 자원을 읽거나 수정하도록 제한한다. NAT를 교체하면 새 주소로 `uv run --no-project --with boto3 --with pyyaml scripts/cloudfront-access.py --nat <새주소> --write`의 권한 범위를 확인하고 `--apply`를 추가한다. `--write` 없이 적용하면 읽기 전용으로 돌아간다. 키를 회전할 때는 새 키를 SSM에 넣고 ExternalSecret 갱신과 ACK 재시작 후 기존 키를 폐기한다.
+
+ArgoCD 동기화 후 `kubectl -n cloudfront get webacls.wafv2.services.k8s.aws,externalsecrets,jobs`로 조정 결과를 확인한다. 함수 변경은 개발 단계 테스트 후 게시한다. 캐시 동작은 함수가 전파된 다음 실행에서 적용한다. ArgoCD 동기화만으로 AWS 반영 여부를 판단하지 않는다. 정책 복구는 변경한 프로젝트 설정이나 프로필을 Git에서 되돌린다. CronJob을 삭제해도 마지막 AWS 설정은 남는다.

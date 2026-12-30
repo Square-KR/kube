@@ -17,3 +17,13 @@ route:
   sectionName: sqr-kr-apex-https
   additionalSectionNames:
     - edge-sqr-kr-apex-https
+
+cloudfront:
+  cache:
+    enabled: true
+    paths:
+      - /_next/static/*
+  security:
+    profile: web
+    wafProfile: standard
+    blockedUserAgents: []

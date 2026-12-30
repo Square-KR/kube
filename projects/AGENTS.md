@@ -11,6 +11,8 @@
 3. `{service}/{env}/values.yaml`을 만든다.
 4. 새 도메인으로 외부에 노출하면 루트 [AGENTS.md](../AGENTS.md)의 "함께 바꿀 것" 표에서 새 도메인 행을 따른다. Gateway listener는 `projects/` 밖의 `networking/gateway/gateway.yaml`에 있다.
 
+공개 앱의 CloudFront 캐시와 규칙은 [프로젝트별 설정](../docs/cloudfront-migration.md#프로젝트별-설정)을 따른다. 새 호스트를 등록할 때 중앙 Application의 `fileParameters`와 배포의 호스트 목록을 함께 고친다.
+
 ## 서비스나 환경 제거
 
 디렉터리만 지우면 리소스가 남아 계속 트래픽을 받는다. [서비스 제거 런북](../docs/runbooks/remove-service.md)을 따른다.
