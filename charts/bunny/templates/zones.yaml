@@ -16,7 +16,10 @@
 {{- if and $cache (or (ne $profile "web") (not (deepEqual $policy.cache.paths (list "/_next/static/*")))) }}
   {{- fail "only public Next.js assets may be cached" }}
 {{- end }}
-{{- if not (kindIs "bool" $options.attachHostname) }}{{ fail "attachHostname must be boolean" }}{{ end }}
+{{- $stage := $options.hostnameStage }}
+{{- if not (has $stage (list "off" "attach" "managed")) }}
+  {{- fail (printf "%s: hostnameStage must be off, attach or managed" $project) }}
+{{- end }}
 {{- $zone := printf "squarekr-%s" $project }}
 {{- $ctx := dict "namespace" $.Release.Namespace "zone" $zone }}
 ---
@@ -26,7 +29,7 @@ metadata:
   name: {{ $zone }}-origin
   namespace: {{ $.Release.Namespace }}
   annotations:
-    argocd.argoproj.io/sync-wave: "-2"
+    argocd.argoproj.io/sync-wave: "-1"
 spec:
   refreshInterval: 5m
   secretStoreRef:
@@ -35,8 +38,15 @@ spec:
   target:
     name: {{ $zone }}-origin
     template:
-      mergePolicy: Merge
+      engineVersion: v2
       data:
+        url: >-
+          {{ `{{- $octet := "(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])" -}}
+          {{- if not (regexMatch (printf "^https://(%s[.]){3}%s:9443$" $octet $octet) .url) -}}
+          {{ fail "invalid Bunny origin URL" }}{{- end -}}{{ .url }}` }}
+        verify: >-
+          {{ `{{- if not (regexMatch "^[[:graph:]]{32,}$" .verify) -}}
+          {{ fail "invalid Bunny origin credential" }}{{- end -}}{{ .verify }}` }}
         viewerIP: "%{User.IP}"
   data:
     - secretKey: url
@@ -45,7 +55,7 @@ spec:
     - secretKey: verify
       remoteRef:
         key: /infrastructure/bunny/origin/{{ $project }}/verify
-{{ include "bunny.resource" (merge (dict "kind" "Pullzone" "name" $zone "wave" "-1") $ctx) }}
+{{ include "bunny.resource" (merge (dict "kind" "Pullzone" "name" $zone) $ctx) }}
     name: {{ $zone }}
     origin:
       type: OriginUrl
@@ -54,6 +64,7 @@ spec:
         key: url
       forwardHostHeader: true
       verifySsl: true
+      followRedirects: false
     routing:
       tier: Standard
     stripCookies: false
@@ -63,15 +74,16 @@ spec:
     cacheVary: [querystring]
     sortQuerystring: false
     requestCoalescingEnabled: false
-{{ include "bunny.resource" (merge (dict "kind" "Shield" "name" $zone "wave" "0") $ctx) }}
+{{ include "bunny.resource" (merge (dict "kind" "Shield" "name" $zone) $ctx) }}
     tier: Basic
     waf:
       enabled: true
       mode: Block
+      logHeaders: false
     ddos:
       level: Medium
-{{ include "bunny.resource" (merge (dict "kind" "RatelimitRule" "name" $zone "wave" "1") $ctx) }}
-    name: {{ $zone }}-ip
+{{ include "bunny.resource" (merge (dict "kind" "RatelimitRule" "name" $zone) $ctx) }}
+    name: Requests per IP
     condition:
       - variable: REQUEST_URI
         operator: BEGINSWITH
@@ -83,10 +95,11 @@ spec:
     response:
       action: RateLimit
       interval: 300
-{{ include "bunny.resource" (merge (dict "kind" "Edgerule" "name" (printf "%s-host" $zone) "wave" "0") $ctx) }}
+{{ include "bunny.resource" (merge (dict "kind" "Edgerule" "name" (printf "%s-host" $zone)) $ctx) }}
     enabled: true
     description: Restrict requests to service routes
     priority: 1
+    matchType: MatchAny
     actions:
       - type: BlockRequest
     triggers:
@@ -98,7 +111,7 @@ spec:
         matchType: MatchAny
         patterns: ["https://{{ $host }}/_next/static/*"]
       {{- end }}
-{{ include "bunny.resource" (merge (dict "kind" "Edgerule" "name" (printf "%s-cache" $zone) "wave" "0") $ctx) }}
+{{ include "bunny.resource" (merge (dict "kind" "Edgerule" "name" (printf "%s-cache" $zone)) $ctx) }}
     enabled: true
     description: Bypass dynamic requests
     priority: 2
@@ -126,7 +139,7 @@ spec:
         matchType: MatchAny
         patterns: ["*"]
         {{- end }}
-{{ include "bunny.resource" (merge (dict "kind" "Edgerule" "name" (printf "%s-headers" $zone) "wave" "0") $ctx) }}
+{{ include "bunny.resource" (merge (dict "kind" "Edgerule" "name" (printf "%s-headers" $zone)) $ctx) }}
     enabled: true
     description: Set trusted origin headers
     priority: 3
@@ -145,10 +158,11 @@ spec:
       - type: Url
         matchType: MatchAny
         patterns: ["https://{{ $host }}/*"]
-{{ if $options.attachHostname }}
-{{ include "bunny.resource" (merge (dict "kind" "Hostname" "name" $zone "wave" "2") $ctx) }}
+{{ if ne $stage "off" }}
+{{- $managed := eq $stage "managed" }}
+{{ include "bunny.resource" (merge (dict "kind" "Hostname" "name" $zone "attachOnly" (not $managed)) $ctx) }}
     name: {{ $host | quote }}
-    forceSsl: true
-    tlsEnabled: true
+    forceSsl: {{ $managed }}
+    tlsEnabled: {{ $managed }}
 {{ end }}
 {{ end }}
