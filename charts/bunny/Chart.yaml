@@ -1,0 +1,4 @@
+apiVersion: v2
+name: bunny
+version: 0.1.0
+description: Bunny CDN policies for public services
