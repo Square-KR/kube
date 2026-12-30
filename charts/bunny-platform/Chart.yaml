@@ -1,0 +1,4 @@
+apiVersion: v2
+name: bunny-platform
+description: Bunny CDN Crossplane providers and namespaced credentials
+version: 0.1.0
