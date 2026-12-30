@@ -32,6 +32,9 @@ spec:
     server: https://kubernetes.default.svc
     namespace: crossplane-system
   syncPolicy:
+    managedNamespaceMetadata:
+      labels:
+        square-kr.io/ghcr-pull-secret: "true"
     automated:
       selfHeal: true
       prune: false

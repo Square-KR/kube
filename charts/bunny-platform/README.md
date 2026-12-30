@@ -6,14 +6,18 @@ ArgoCD의 `system` 앱은 `crossplane` 앱을 먼저 등록하고 `bunny-platfor
 `credentialsEnabled`도 켜면 `bunny` 네임스페이스에 `ExternalSecret`과 `ProviderConfig`를 만든다.
 이 차트는 Bunny CDN의 Pull Zone이나 호스트 이름을 관리하지 않는다.
 
+ArgoCD가 `crossplane-system`에 `square-kr.io/ghcr-pull-secret: "true"` 라벨을 붙인다.
+External Secrets Operator는 [기존 `ClusterExternalSecret`](../../system/external-secrets/ghcr-pull-secret.yaml)에 따라 이 네임스페이스에 `ghcr-pull-secret`을 만든다.
+두 공급자는 `spec.packagePullSecrets`로 이 시크릿을 참조해 GHCR의 비공개 패키지와 런타임 이미지를 받는다.
+
 ## 활성화 순서
 
 각 단계의 Git 변경을 ArgoCD가 동기화한 뒤 결과를 확인한다.
 상위 `Application`의 동기화가 끝나도 하위 컨트롤러가 CRD를 등록하기까지 시간이 걸린다.
 
-1. GHCR에서 `ghcr.io/square-kr/provider-family-bunnynet`과 `ghcr.io/square-kr/provider-bunnynet-cdn`의 `packageVersion` 태그를 인증 없이 받을 수 있는지 확인한다. 두 패키지의 런타임이 `linux/arm64`를 지원하는지 확인한다.
+1. 기존 GHCR 인증 정보로 `ghcr.io/square-kr/provider-family-bunnynet`과 `ghcr.io/square-kr/provider-bunnynet-cdn`의 `packageVersion` 태그를 받을 수 있는지 확인한다. 두 패키지의 런타임이 `linux/arm64`를 지원하는지 확인한다.
 2. `crossplane-system`의 Crossplane과 RBAC Manager가 준비됐는지 확인한다. `providers.pkg.crossplane.io`와 `deploymentruntimeconfigs.pkg.crossplane.io`의 `Established` 조건을 확인한다.
-3. `kubectl get providerrevisions.pkg.crossplane.io`로 두 리비전을 확인한다.
+3. `kubectl -n crossplane-system get externalsecret ghcr-pull-secret`으로 `Ready` 조건이 `True`인지 확인한다. `kubectl get providerrevisions.pkg.crossplane.io`로 두 리비전을 확인한다.
 4. `revisionActivationPolicy`가 `Manual`이므로 최초 설치에도 승인이 필요하다. 각 `Provider`의 `status.currentRevision`과 패키지 출처를 검토한다. 승인한 `ProviderRevision`의 실제 이름으로 `spec.desiredState`를 `Active`로 지정하는 Git 변경을 준비한다. Family와 CDN 순으로 활성화한다. 각 공급자를 활성화할 때마다 다음 조건을 모두 확인한 뒤 다음 단계로 넘어간다.
    - 승인한 `ProviderRevision`의 `spec.desiredState`가 `Active`다.
    - `Provider`의 `Healthy` 조건과 해당 리비전의 `Deployment`의 `Available` 조건이 모두 `True`다.
