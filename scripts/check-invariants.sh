@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-for cmd in git helm yq; do
+for cmd in git helm yq python3; do
   command -v "$cmd" >/dev/null 2>&1 || { echo "$cmd is required" >&2; exit 1; }
 done
 
@@ -113,6 +113,8 @@ for values_file in projects/*/*/values.yaml; do
     done
   done < <(yq -N 'select(.kind == "HTTPRoute") | .spec.parentRefs[0].sectionName + "\t" + (.spec.hostnames | join(" "))' "$rendered")
 done
+
+python3 scripts/check-cloudfront.py "$work" || fail cloudfront "origin or project configuration mismatch"
 
 reloader=system/reloader/application.yaml
 expect "$reloader" '.spec.source.helm.valuesObject.reloader.syncAfterRestart' false "reloader.syncAfterRestart must be false"
