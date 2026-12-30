@@ -59,15 +59,17 @@ for item in helm["fileParameters"]:
     assert rule["description"] == "Limit requests per IP"
     assert rule["limit"] == {"counterKey": "IP", "interval": 10, "requests": 100}
     assert rule["response"] == {"action": "RateLimit", "interval": 60}
-    block = resources["Edgerule", zone + "-host"]["forProvider"]
-    assert block["actions"] == [{"type": "BlockRequest"}]
-    assert block["triggers"][0] == {
-        "type": "Url", "matchType": "MatchNone",
-        "patterns": [f"https://{host}/*", f"http://{host}/.well-known/acme-challenge/*"],
-    }
-    headers = resources["Edgerule", zone + "-headers"]["forProvider"]
-    assert headers["triggers"] == [{"type": "Url", "matchType": "MatchAny", "patterns": [f"https://{host}/*"]}]
-    assert headers["actions"][0]["parameter2SecretRef"] == {"name": zone + "-origin", "key": "verify"}
+    for stage, rendered in {"off": resources, **stages}.items():
+        http_path = "*" if stage == "managed" else ".well-known/acme-challenge/*"
+        block = rendered["Edgerule", zone + "-host"]["forProvider"]
+        assert block["actions"] == [{"type": "BlockRequest"}]
+        assert block["triggers"][0] == {
+            "type": "Url", "matchType": "MatchNone",
+            "patterns": [f"https://{host}/*", f"http://{host}/{http_path}"],
+        }
+        headers = rendered["Edgerule", zone + "-headers"]["forProvider"]
+        assert headers["triggers"] == [{"type": "Url", "matchType": "MatchAny", "patterns": [f"https://{host}/*"]}]
+        assert headers["actions"][0]["parameter2SecretRef"] == {"name": zone + "-origin", "key": "verify"}
     cache = resources["Edgerule", zone + "-cache"]["forProvider"]
     assert cache["actions"] == [{"type": "OverrideCacheTime", "parameter1": "0"}]
     if yq(".cloudfront.cache.enabled", CHART / item["path"]):
@@ -77,6 +79,7 @@ for item in helm["fileParameters"]:
         assert {t["parameter1"] for t in triggers if t["type"] == "RequestHeader"} == {"Authorization", "Cookie"}
     else:
         assert cache["triggers"] == [{"type": "Url", "matchType": "MatchAny", "patterns": ["*"]}]
+        block = resources["Edgerule", zone + "-host"]["forProvider"]
         assert block["triggers"][1]["patterns"] == [f"https://{host}/_next/static/*"]
     for stage, rendered in stages.items():
         spec = rendered["Hostname", zone]
