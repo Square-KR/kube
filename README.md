@@ -20,7 +20,7 @@ OCI OKE와 ArgoCD App-of-Apps로 운영하는 Kubernetes GitOps 저장소다. �
 | PostgreSQL 덤프 | 매시간 역할과 모든 서비스 DB를 비공개 버킷 `squarek8s-postgres-dumps`에 올리고 30일 보존한다. 3시간 동안 성공이 없으면 Datadog이 이메일로 알린다 |
 | 인그레스 | Envoy Gateway 프록시 2개(노드별 1개), OCI Flexible Load Balancer 10~100 Mbps, Cloudflare 전용 80과 443, CloudFront 원본 전용 8443 |
 | 도메인 | [CloudFront](docs/cloudfront-migration.md)에서 `sqr.kr`, `domain-api.sqr.kr`, `potato-api-prod.sqr.kr`, `mllm.kr` 처리. Cloudflare 프록시에서 `argocd.sqr.kr`, `garm.sqr.kr` 처리 |
-| 엣지 정책 | [CloudFront 정책](docs/cloudfront-migration.md#프로젝트별-설정), ACK WAFv2 `1.11.0`, `cloudfront` 네임스페이스. `cloudfront-policy` CronJob이 2분마다 캐시와 함수를 확인한다 |
+| 엣지 정책 | [CloudFront 정책](docs/cloudfront-migration.md#프로젝트별-설정), ACK WAFv2 `1.11.0`, `cloudfront` 네임스페이스. [`cloudfront-policy` CronJob](docs/runbooks/cloudfront.md)이 2분마다 캐시와 함수를 확인한다 |
 | 모니터링 | Datadog `us5.datadoghq.com`. 클러스터 Agent(APM, 컨테이너 로그, OTEL)와 DB 호스트 Agent(호스트 지표, PostgreSQL DBM) |
 | 원격 DB 관리 | Tailscale subnet router `10.20.0.0/16` |
 | Terraform state | OCI Object Storage 원격 backend |
