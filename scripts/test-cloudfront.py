@@ -35,6 +35,8 @@ class PolicyTest(unittest.TestCase):
         self.assertEqual(rules[0]["CachePolicyId"], edge.ORIGIN_CACHE_WITH_QUERY)
         self.assertEqual(rules[0]["FunctionAssociations"], self.cfg["DefaultCacheBehavior"]["FunctionAssociations"])
         self.assertNotIn("OriginRequestPolicyId", rules[0])
+        self.assertIs(rules[0]["SmoothStreaming"], False)
+        self.assertIs(rules[0]["TrustedSigners"]["Enabled"], False)
         self.cfg["CacheBehaviors"] = {"Quantity": 1, "Items": rules}
         self.assertIsNone(edge.plan(self.cfg, self.domain, self.group))
         self.group["sites"][self.domain]["cache"]["enabled"] = False
