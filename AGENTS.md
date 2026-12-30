@@ -15,7 +15,7 @@ Square-KR의 OCI OKE 클러스터를 ArgoCD App-of-Apps로 운영하는 GitOps �
 
 바꾸면 장애로 이어지는 설정은 `scripts/check-invariants.sh`와 `scripts/check-repo-conventions.sh`가 검사한다. 각 설정을 지키는 이유는 설정 옆 주석에 있다. 검사가 닿지 않는 조건은 다음과 같다.
 
-- Envoy LB는 80과 443 트래픽을 `squarek8s-envoy-lb-nsg`로 Cloudflare IPv4 대역에서만 받는다. NSG와 security list에 `0.0.0.0/0` 허용 규칙을 넣지 않는다.
+- Envoy LB는 80과 443 트래픽을 `squarek8s-envoy-lb-nsg`로 Cloudflare IPv4 대역에서만 받는다. 8443은 `squarek8s-cloudfront-origin-nsg`로 CloudFront 원본 IPv4에서만 받고 배포별 키를 검증한다. NSG와 security list에 `0.0.0.0/0` 허용 규칙을 넣지 않는다.
 - PostgreSQL 원격 관리는 Tailscale subnet route로만 한다. OCI 콘솔에서도 공인 5432를 열지 않는다.
 
 ## 운영 가드레일
@@ -38,8 +38,9 @@ Square-KR의 OCI OKE 클러스터를 ArgoCD App-of-Apps로 운영하는 GitOps �
 |---|---|
 | OKE 버전이나 노드 이미지 | [OKE 업그레이드 런북](docs/runbooks/oke-upgrade.md)을 따르고 README "현재 구성"을 고친다 |
 | 워커 노드 교체 | 새 노드의 부트 볼륨은 VPU 10이다. [워커 교체](docs/runbooks/oke-upgrade.md#4-워커-교체) 단계대로 OCI CLI로 120으로 올린다 |
-| Envoy LB NSG 재생성 | `terraform output -raw envoy_lb_nsg_id` 값을 `networking/gateway/envoy.yaml`의 NSG 어노테이션에 넣는다 |
-| Envoy LB 재생성 | 공인 IP가 바뀔 수 있다. Cloudflare 레코드를 새 IP로 고친다 |
+| Envoy LB NSG 재생성 | `terraform output -raw envoy_lb_nsg_id`와 `terraform output -raw cloudfront_nsg_id` 값을 쉼표로 연결해 `networking/gateway/envoy.yaml`의 NSG 어노테이션에 넣는다 |
+| Envoy LB 재생성 | 공인 IP가 바뀔 수 있다. Cloudflare에서 운영 도구와 와일드카드의 A 레코드, DNS 전용 `origin-cf.sqr.kr`을 새 IP로 고친다. 공개 앱의 CNAME은 유지한다 |
+| CloudFront 원본 IP 대역 | [전환 문서](docs/cloudfront-migration.md)에 따라 IPv4 목록을 갱신하고 Terraform plan과 apply를 수행한다 |
 | Cloudflare IP 대역 | `terraform/main.tf`의 `cloudflare_ipv4_cidrs`를 고치고 apply한다 |
 | 새 도메인 | `networking/gateway/gateway.yaml`에 listener를 넣고 Cloudflare proxied 레코드를 만든다. README "현재 구성"을 고친다 |
 | Envoy Gateway 차트 버전 | ArgoCD는 `gateway.envoyproxy.io` CRD를 관리하지 않는다. 같은 버전의 CRD를 먼저 수동으로 적용한다 |
