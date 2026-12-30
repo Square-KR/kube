@@ -16,13 +16,17 @@ spec:
       valuesObject:
         zones:
           domain-frontend:
-            hostnameStage: "off"
+            pullzoneId: 7288800
+            hostnameStage: attach
           domain-backend:
-            hostnameStage: "off"
+            pullzoneId: 7288799
+            hostnameStage: attach
           potato-diary:
-            hostnameStage: "off"
+            pullzoneId: 7288802
+            hostnameStage: attach
           honami:
-            hostnameStage: "off"
+            pullzoneId: 7288801
+            hostnameStage: attach
       fileParameters:
         - name: projects.domain-frontend
           path: ../../projects/domain-frontend/prod/values.yaml

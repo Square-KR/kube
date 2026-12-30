@@ -76,7 +76,7 @@ spec:
     cacheVary: [querystring]
     sortQuerystring: false
     requestCoalescingEnabled: false
-{{ include "bunny.resource" (merge (dict "kind" "Shield" "name" $zone) $ctx) }}
+{{ include "bunny.resource" (merge (dict "kind" "Shield" "name" $zone "pullzoneId" $options.pullzoneId) $ctx) }}
     tier: Basic
     waf:
       enabled: true
@@ -92,11 +92,11 @@ spec:
         value: /
     limit:
       counterKey: IP
-      interval: 300
-      requests: 3000
+      interval: 10
+      requests: 100
     response:
       action: RateLimit
-      interval: 300
+      interval: 60
 {{ include "bunny.resource" (merge (dict "kind" "Edgerule" "name" (printf "%s-host" $zone)) $ctx) }}
     enabled: true
     description: Restrict requests to service routes

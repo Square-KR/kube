@@ -11,9 +11,9 @@
 
 ## 전환 순서
 
-1. `hostnameStage: "off"`로 시작한다. `ExternalSecret`의 `Ready`를 확인한다. Crossplane이 `pullzoneRef`를 해석한 뒤 `Pullzone`, `Edgerule`, `Shield`, `RatelimitRule`의 `Ready`와 `Synced`가 모두 `True`인지 확인한다. ArgoCD 동기화만으로 Bunny의 설정 적용 여부를 판단하지 않는다.
-2. 기본 `b-cdn.net` 주소로 보낸 요청이 원본에 도달하지 않는지 확인한다. `Shield`의 WAF가 차단 모드인지 확인한다. Pull Zone별로 IP당 5분에 3,000건을 허용하고 초과하면 5분간 제한하는지 확인한다.
-3. 대상 서비스의 `hostnameStage`를 `attach`로 바꾼다. `Hostname`의 외부 ID를 확인한다. 이 단계에서 공급자는 호스트만 생성하고 인증서를 변경하지 않는다.
+1. 서비스별 `pullzoneId`에 기존 Pull Zone의 숫자 ID를 지정한다. Crossplane은 이 값을 `Shield`의 `crossplane.io/external-name`으로 사용한다. `ExternalSecret`의 `Ready`를 확인한다. Crossplane이 `pullzoneRef`를 해석한 뒤 `Pullzone`, `Edgerule`, `Shield`, `RatelimitRule`의 `Ready`와 `Synced`가 모두 `True`인지 확인한다. ArgoCD 동기화만으로 Bunny의 설정 적용 여부를 판단하지 않는다.
+2. 기본 `b-cdn.net` 주소로 보낸 요청이 원본에 도달하지 않는지 확인한다. Crossplane은 Bunny가 자동 생성한 `Shield`를 `Observe`로만 관리하므로 설정 차이를 수정하지 않는다. 해당 Pull Zone에 조회 권한이 있는 범위 제한 API 키로 Bunny에서 `Basic` 요금제와 WAF 설정을 직접 확인한다. WAF가 켜져 있고 `mode`가 `Block`, `logHeaders`가 `false`여야 한다. Pull Zone별로 IP당 10초에 100건을 허용하고 초과하면 60초간 차단하는지 확인한다.
+3. 대상 서비스의 `hostnameStage`를 `attach`로 지정한다. 공개 DNS는 유지한다. `Hostname`의 외부 ID를 확인한다. 이 단계에서 공급자는 호스트만 생성하고 인증서를 변경하지 않는다.
 4. [Bunny DNS 검증 절차](https://bunny.net/docs/cdn/seamless-migration)에 따라 `requestExternalDnsCertificate`를 호출한다. 응답에 지정한 TXT 레코드를 추가한다. 기존 TXT 값은 보존한다. 공개 DNS에서 새 값을 확인한 뒤 `completeExternalDnsCertificate`를 호출한다. 인증서 발급과 `Hostname.status.atProvider.tlsEnabled`가 `true`인지 확인한다. 추가한 검증 값만 제거한다.
 5. `hostnameStage`를 `managed`로 바꾼다. `Hostname`의 `forceSsl`과 `tlsEnabled`가 모두 `true`인지 확인한다. 다음 갱신부터 Bunny가 HTTP 검증을 사용한다.
 6. DNS 변경 전에 `curl --connect-to`로 서비스 호스트를 Pull Zone 도메인에 연결한다. 공개 호스트의 TLS 인증서와 HTTP 리디렉션을 확인한다. 원본 인증 키와 원본 주소가 응답 헤더나 본문에 없는지 확인한다. 위조한 `CF-Connecting-IP`와 `X-Origin-Verify`를 Bunny가 교체하는지 확인한다. 격리한 원본에서 인증서 불일치와 잘못된 키를 각각 거부하는지 확인한다.
