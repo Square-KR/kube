@@ -58,7 +58,6 @@ flowchart LR
 | 인증 | TLS와 SCRAM-SHA-256 |
 | 애플리케이션 DB | `square_notification`, `honami`, `potato_diary`, `domain_prod` |
 | 애플리케이션 역할 | `notification_backend`, `honami`, `potato_diary`, `domain_backend`. 각 역할이 자기 DB를 소유한다. |
-| 보존 DB | `garm` 역할이 `garm` DB를 소유한다. `PUBLIC` 접속을 막는다 |
 | 모니터링 역할 | `square_datadog`. `pg_monitor` 역할을 가지고 superuser가 아니다 |
 | 원격 관리자 역할 | `square_admin`. superuser이고 비밀번호는 로컬 macOS 키체인 `squarek8s-postgresql`에 있다 |
 | 자동 보안 업데이트 | `unattended-upgrades`, 매주 월요일 04:00 KST. `apt-daily-upgrade.timer` drop-in으로 설정한다 |
