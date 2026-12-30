@@ -38,6 +38,9 @@ for item in helm["fileParameters"]:
     stage = helm["valuesObject"]["zones"][project]["hostnameStage"]
     expected = None if stage == "off" else stages[stage]["Hostname", zone]
     assert current.get(("Hostname", zone)) == expected
+    template = resources["ExternalSecret", zone + "-origin"]["target"]["template"]
+    assert template["engineVersion"] == "v2"
+    assert not any(re.search(r"\bfail\b", t) for t in template["data"].values())
     origin = resources["Pullzone", zone]["forProvider"]["origin"]
     assert origin["verifySsl"] and origin["forwardHostHeader"] and not origin["followRedirects"]
     assert origin["urlSecretRef"] == {"name": zone + "-origin", "key": "url"} and "url" not in origin
@@ -45,9 +48,12 @@ for item in helm["fileParameters"]:
     assert re.fullmatch("[A-Za-z0-9 ]+", resources["RatelimitRule", zone]["forProvider"]["name"])
     block = resources["Edgerule", zone + "-host"]["forProvider"]
     assert block["actions"] == [{"type": "BlockRequest"}]
-    assert block["triggers"][0] == {"type": "Url", "matchType": "MatchNone", "patterns": [f"https://{host}/*"]}
+    assert block["triggers"][0] == {
+        "type": "Url", "matchType": "MatchNone",
+        "patterns": [f"https://{host}/*", f"http://{host}/.well-known/acme-challenge/*"],
+    }
     headers = resources["Edgerule", zone + "-headers"]["forProvider"]
-    assert headers["triggers"][0]["patterns"] == [f"https://{host}/*"]
+    assert headers["triggers"] == [{"type": "Url", "matchType": "MatchAny", "patterns": [f"https://{host}/*"]}]
     assert headers["actions"][0]["parameter2SecretRef"] == {"name": zone + "-origin", "key": "verify"}
     cache = resources["Edgerule", zone + "-cache"]["forProvider"]
     assert cache["actions"] == [{"type": "OverrideCacheTime", "parameter1": "0"}]
