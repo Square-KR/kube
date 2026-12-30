@@ -6,15 +6,17 @@ OCI OKE와 ArgoCD App-of-Apps로 운영하는 Kubernetes GitOps 저장소다. �
 
 ```mermaid
 flowchart LR
-    Public[공개 웹과 API] --> CF[CloudFront와 AWS WAF]
+    Public[공개 웹과 API] --> Bunny[Bunny CDN과 Shield]
     Admin[운영 도구] --> Proxy[Cloudflare 프록시]
-    CF -->|8443| LB[OCI Load Balancer]
+    Bunny -->|HTTPS 9443| LB[OCI Load Balancer]
     Proxy -->|80과 443| LB
     LB --> Envoy[OKE Envoy Gateway]
     Envoy --> Apps[서비스와 운영 도구]
     Apps --> DB[Bastion PostgreSQL]
     Git[Git] --> Argo[ArgoCD] --> Apps
     SSM[AWS SSM] --> ESO[External Secrets] --> Apps
+    Argo --> Crossplane --> Bunny
+    ESO --> Crossplane
 ```
 
 ## 현재 구성
@@ -33,9 +35,12 @@ flowchart LR
 | PostgreSQL 데이터 | OCI Block Volume 50 GB 120 VPU |
 | PostgreSQL 백업 | Block Volume 백업 정책 `squarek8s-postgres-backup`. 매일 03:00 KST에 증분 백업하고 7일 보존한다. 일요일 백업은 4주 보존한다. 최신 백업이 30시간을 넘거나 점검이 끊기면 Datadog이 이메일로 알린다 |
 | PostgreSQL 덤프 | 매시간 역할과 모든 서비스 DB를 비공개 버킷 `squarek8s-postgres-dumps`에 올리고 30일 보존한다. 3시간 동안 성공이 없으면 Datadog이 이메일로 알린다 |
-| 인그레스 | Envoy Gateway 프록시 2개(노드별 1개), OCI Flexible Load Balancer 10~100 Mbps, Cloudflare 전용 80과 443, CloudFront 원본 전용 8443 |
-| 도메인 | [CloudFront](docs/cloudfront-migration.md)에서 `sqr.kr`, `domain-api.sqr.kr`, `potato-api-prod.sqr.kr`, `mllm.kr` 처리. Cloudflare 프록시에서 `argocd.sqr.kr` 처리 |
-| 엣지 정책 | [CloudFront 정책](docs/cloudfront-migration.md#프로젝트별-설정), ACK WAFv2 `1.11.0`, `cloudfront` 네임스페이스. [`cloudfront-policy` CronJob](docs/runbooks/cloudfront.md)이 2분마다 캐시와 함수를 확인한다 |
+| 인그레스 | Envoy 프록시 2개(노드별 1개), [`envoy-bunny` Service](networking/gateway/envoy-bunny.yaml)의 OCI Flexible Load Balancer 10~100 Mbps. Cloudflare 전용 80과 443, Bunny 원본 전용 9443. [EnvoyProxy](networking/gateway/envoy.yaml)가 관리하는 Service는 `ClusterIP` |
+| 공개 웹과 API | `sqr.kr`, `domain-api.sqr.kr`, `potato-api-prod.sqr.kr`, `mllm.kr`은 Cloudflare DNS 전용 CNAME으로 각 [Bunny Pull Zone](networking/bunny/application.yaml)에 연결한다. 루트 도메인에는 CNAME 평탄화를 쓴다 |
+| 운영 도구 | `argocd.sqr.kr`은 같은 LB를 가리키는 Cloudflare 프록시 A 레코드를 쓴다 |
+| [Bunny 원본](docs/runbooks/bunny-origin-nsg.md) | [NSG 4개](terraform/bunny.tf)로 Bunny IPv4만 허용한다. 원본 HTTPS 주소는 SSM에 저장한다. Bunny가 공개 호스트 이름으로 원본 인증서를 검증한다. [Envoy](networking/gateway/bunny.yaml)가 호스트별 `X-Origin-Verify`를 검증하고 제거한다 |
+| [Bunny 정책](charts/bunny/README.md) | Standard 네트워크, Shield Basic. 서비스별 IP당 10초에 100건을 초과하면 60초간 제한한다. Crossplane은 자동 생성된 Shield를 조회만 한다 |
+| [보존 중인 CloudFront 구성](docs/cloudfront-migration.md) | 공개 원본과 서비스 DNS 연결 없이 배포 2개와 웹 ACL을 유지한다. ACK WAFv2 `1.11.0`과 [`cloudfront-policy` CronJob](docs/runbooks/cloudfront.md)이 설정을 계속 관리한다 |
 | [Bunny 공급자 설치](charts/bunny-platform/README.md) | Crossplane `v2.5.0`, Family와 CDN 공급자 `v1.1.1-square.1`. 리비전은 수동으로 활성화한다 |
 | 모니터링 | Datadog `us5.datadoghq.com`. 클러스터 Agent(APM, 컨테이너 로그, OTEL)와 DB 호스트 Agent(호스트 지표, PostgreSQL DBM) |
 | 원격 DB 관리 | Tailscale subnet router `10.20.0.0/16` |

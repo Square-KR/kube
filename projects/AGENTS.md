@@ -11,8 +11,10 @@
 3. `{service}/{env}/values.yaml`을 만든다.
 4. 새 도메인으로 외부에 노출하면 루트 [AGENTS.md](../AGENTS.md)의 "함께 바꿀 것" 표에서 새 도메인 행을 따른다. Gateway listener는 `projects/` 밖의 `networking/gateway/gateway.yaml`에 있다.
 
-CloudFront 공개 앱은 [공개 호스트 등록](../docs/runbooks/cloudfront.md#공개-호스트-등록) 순서를 따른다. `prod/values.yaml`에 443 복구 라우트와 8443 원본 라우트, [프로젝트별 정책](../docs/cloudfront-migration.md#프로젝트별-설정)을 함께 둔다. 같은 PR에서 중앙 Application의 `fileParameters`와 배포의 `hosts`를 맞춘다.
+공개 앱은 [Bunny 서비스 전환](../charts/bunny/README.md)을 따른다. `prod/values.yaml`에 호스트 하나와 `cloudfront` 정책을 둔다. [Bunny 차트](../charts/bunny/templates/zones.yaml)도 이 정책을 읽는다. `route.additionalSectionNames`에 해당 호스트의 9443 리스너를 넣는다. 리스너는 443 인증서를 재사용하고 `cert-manager.io/ignore-tls-listeners`에 추가한다. [원본 인증 정책](../networking/gateway/bunny.yaml)과 [Bunny Application](../networking/bunny/application.yaml)의 `fileParameters`, `zones`를 함께 갱신한다.
+
+[라우트 검사](../scripts/check-cloudfront.py)는 보존 중인 CloudFront 호스트와 443, 8443, 9443 라우트를 대조한다. 기존 호스트의 세 라우트를 유지한다. Bunny 전용 호스트를 추가할 때는 해당 호스트의 원본 인증과 경로를 검사하도록 검증 코드도 함께 변경한다. 검사를 통과하려고 CloudFront 공개 원본을 만들지 않는다.
 
 ## 서비스나 환경 제거
 
-디렉터리만 지우면 리소스가 남아 계속 트래픽을 받는다. [서비스 제거 런북](../docs/runbooks/remove-service.md)을 따른다. CloudFront를 쓰는 서비스는 배포를 공유하는 다른 호스트가 있는지 먼저 확인한다.
+디렉터리만 지우면 리소스가 남아 계속 트래픽을 받는다. [서비스 제거 런북](../docs/runbooks/remove-service.md)을 따른다. 보존 중인 CloudFront 배포를 공유하는 다른 호스트가 있는지 먼저 확인한다.
