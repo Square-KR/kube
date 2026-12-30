@@ -34,7 +34,13 @@ def render(stage=None):
     return {(obj["kind"], obj["metadata"]["name"]): obj["spec"] for obj in objects}
 
 
+callbacks = {"domain-backend": "/auth/oauth/google/callback", "honami": "/api/auth/callback/google"}
 current = render()
+exceptions = {
+    name: spec["forProvider"] for (kind, name), spec in current.items()
+    if kind == "Edgerule" and any(action["type"] == "DisableWAF" for action in spec["forProvider"]["actions"])
+}
+assert set(exceptions) == {f"squarekr-{project}-google-callback" for project in callbacks}
 resources = render("off")
 assert len(helm["valuesObject"]["zones"]) == 4
 assert not any(kind == "Hostname" for kind, _ in resources)
@@ -43,6 +49,15 @@ for item in helm["fileParameters"]:
     project = item["name"].removeprefix("projects.")
     zone = f"squarekr-{project}"
     host = yq(".route.hostnames[0]", CHART / item["path"])
+    if project in callbacks:
+        callback = exceptions[zone + "-google-callback"]
+        assert callback["pullzoneRef"] == {"name": zone}
+        assert callback["enabled"] and callback["matchType"] == "MatchAll"
+        assert callback["actions"] == [{"type": "DisableWAF"}]
+        assert callback["triggers"] == [
+            {"type": "Url", "matchType": "MatchAny", "patterns": [f"https://{host}{callbacks[project]}"]},
+            {"type": "RequestMethod", "matchType": "MatchAny", "patterns": ["GET"]},
+        ]
     stage = helm["valuesObject"]["zones"][project]["hostnameStage"]
     expected = None if stage == "off" else stages[stage]["Hostname", zone]
     assert current.get(("Hostname", zone)) == expected
