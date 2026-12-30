@@ -1,0 +1,31 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: envoy-bunny
+  namespace: envoy-gateway-system
+  annotations:
+    oci.oraclecloud.com/oci-network-security-groups: ocid1.networksecuritygroup.oc1.ap-seoul-1.aaaaaaaa5db57tpu7fkxjxs3svo4vjtkkix6oithqp5nqna47usnqc4eqx3q,ocid1.networksecuritygroup.oc1.ap-seoul-1.aaaaaaaaxr5fkxm2mehlpcxq5jprxelbag5czvvyjtotwx2aq5louzb3kfrq,ocid1.networksecuritygroup.oc1.ap-seoul-1.aaaaaaaabl7y4xfyhcpcjug3csq4zxfpyb4of36q4sgg5ylitluprzrljena,ocid1.networksecuritygroup.oc1.ap-seoul-1.aaaaaaaa7qb5gd2pwbf27hnealf276i7gzxu3yw2bhtkmbvhuesnv3bt6h5a,ocid1.networksecuritygroup.oc1.ap-seoul-1.aaaaaaaa4wpx5ndobygopzrgdr5jbqdslfo7w4mmqc67lyl7de7ot2drugfa
+    oci.oraclecloud.com/security-rule-management-mode: "None"
+    service.beta.kubernetes.io/oci-load-balancer-shape: flexible
+    service.beta.kubernetes.io/oci-load-balancer-shape-flex-min: "10"
+    service.beta.kubernetes.io/oci-load-balancer-shape-flex-max: "100"
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local
+  # Envoy Gateway는 같은 라벨을 가진 다른 Service를 정리하므로 Pod 선택자에만 쓴다.
+  selector:
+    app.kubernetes.io/component: proxy
+    app.kubernetes.io/managed-by: envoy-gateway
+    app.kubernetes.io/name: envoy
+    gateway.envoyproxy.io/owning-gateway-name: http
+    gateway.envoyproxy.io/owning-gateway-namespace: infra
+  ports:
+    - name: http-80
+      port: 80
+      targetPort: 10080
+    - name: https-443
+      port: 443
+      targetPort: 10443
+    - name: https-9443
+      port: 9443
+      targetPort: 9443

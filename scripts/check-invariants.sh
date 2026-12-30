@@ -129,6 +129,23 @@ expect "$envoy" "$proxy.envoyPDB.minAvailable >= 1" true "envoyPDB.minAvailable 
 expect "$envoy" "$proxy | .envoyDeployment.pod.topologySpreadConstraints | map(select(.topologyKey == \"kubernetes.io/hostname\" and .whenUnsatisfiable == \"DoNotSchedule\")) | length > 0" true \
   "envoyDeployment needs a kubernetes.io/hostname topologySpreadConstraint with DoNotSchedule"
 
+bunny_lb=networking/gateway/envoy-bunny.yaml
+expect "$bunny_lb" '.metadata.annotations."oci.oraclecloud.com/security-rule-management-mode"' None \
+  "Bunny LB must not manage security rules"
+expect "$bunny_lb" '.spec.type' LoadBalancer "Bunny LB must be a LoadBalancer"
+expect "$bunny_lb" '.metadata.labels."app.kubernetes.io/managed-by" != "envoy-gateway"' true \
+  "Envoy Gateway must not manage the Bunny Service"
+expect "$bunny_lb" '.spec.externalTrafficPolicy' Local "Bunny LB externalTrafficPolicy must be Local"
+expect "$bunny_lb" '.spec.ports | sort_by(.port) | map([.port, .targetPort, .protocol // "TCP"]) | to_json(0)' \
+  '[[80,10080,"TCP"],[443,10443,"TCP"],[9443,9443,"TCP"]]' "Bunny LB must expose only Cloudflare and Bunny ports"
+nsgs='."oci.oraclecloud.com/oci-network-security-groups" | split(",")'
+cloudflare_nsg="$(yq "$proxy.envoyService.annotations | $nsgs | .[0]" "$envoy")"
+expect "$bunny_lb" ".metadata.annotations | $nsgs | .[0]" "$cloudflare_nsg" "Bunny LB must retain the Cloudflare NSG"
+cloudfront_nsg="$(yq "$proxy.envoyService.annotations | $nsgs | .[1]" "$envoy")"
+expect "$bunny_lb" ".metadata.annotations | $nsgs | length" 5 "Bunny LB needs five NSGs"
+expect "$bunny_lb" ".metadata.annotations | $nsgs | unique | length" 5 "Bunny LB needs distinct NSGs"
+expect "$bunny_lb" ".metadata.annotations | $nsgs | contains([\"$cloudfront_nsg\"])" false "Bunny LB must exclude CloudFront"
+
 datadog=observability/datadog/datadog-agent.yaml
 expect "$datadog" 'select(.kind == "DatadogAgent") | .spec.override.nodeAgent.securityContext.seLinuxOptions.type' spc_t \
   "nodeAgent seLinuxOptions.type must be spc_t"
