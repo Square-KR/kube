@@ -2,6 +2,28 @@
 
 OCI OKE와 ArgoCD App-of-Apps로 운영하는 Kubernetes GitOps 저장소다. 저장소 규칙은 [AGENTS.md](AGENTS.md), 문서 목록과 템플릿은 [문서 안내](docs/README.md)에 있다.
 
+## 아키텍처
+
+```mermaid
+flowchart LR
+    Public[공개 웹과 API] --> CF[CloudFront와 AWS WAF]
+    Admin[운영 도구] --> Proxy[Cloudflare 프록시]
+    CF -->|8443| LB[OCI Load Balancer]
+    Proxy -->|80과 443| LB
+    LB --> Envoy[OKE Envoy Gateway]
+    Envoy --> Apps[서비스와 운영 도구]
+    Apps --> DB[Bastion PostgreSQL]
+    Git[Git] --> Argo[ArgoCD] --> Apps
+    SSM[AWS SSM] --> ESO[External Secrets] --> Apps
+```
+
+## 운영 런북
+
+- [새 클러스터 구축](docs/runbooks/new-cluster.md)과 [OKE 업그레이드](docs/runbooks/oke-upgrade.md)
+- [서비스 시크릿 등록](docs/runbooks/service-secrets.md)과 [서비스 제거](docs/runbooks/remove-service.md)
+- [PostgreSQL 설치](docs/runbooks/postgresql-install.md), [서비스 DB 추가](docs/runbooks/postgresql-service-db.md), [백업과 복원](docs/runbooks/postgresql-backup.md)
+- [CloudFront 정책 변경과 복구](docs/runbooks/cloudfront.md), [GitHub Actions 러너 운영과 복구](docs/runbooks/garm.md)
+
 ## 현재 구성
 
 버전, 사양, 주소의 기준 문서다. 값이 바뀌면 이 표를 먼저 고친다.

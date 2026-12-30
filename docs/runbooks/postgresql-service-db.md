@@ -28,7 +28,7 @@ REVOKE ALL ON DATABASE garm FROM PUBLIC;
 
 ### 2. 접속 정보 저장
 
-접속 정보를 서비스 SSM 경로 `/{env}/{service}/` 아래 SecureString으로 저장한다. 키 이름은 서비스가 읽는 환경변수 이름을 따른다. 여러 값을 한 번에 올릴 때는 [서비스 시크릿 등록](service-secrets.md) 절차를 쓴다.
+접속 정보를 서비스 SSM 경로 `/{env}/{service}/` 아래 SecureString으로 저장한다. 키 이름은 서비스가 읽는 환경변수 이름을 따른다. 여러 값을 한 번에 올릴 때는 [서비스 시크릿 등록](service-secrets.md) 절차를 쓴다. `garm`의 접속 정보는 `/infrastructure/garm/config.toml`에 넣는다.
 
 ### 3. Datadog 스키마
 
@@ -36,7 +36,7 @@ REVOKE ALL ON DATABASE garm FROM PUBLIC;
 
 ### 4. Datadog Agent 설정
 
-호스트의 `/etc/datadog-agent/conf.d/postgres.d/conf.yaml`에서 `database_autodiscovery.include`에 `<db>$`를 추가한다. `sudo systemctl restart datadog-agent`를 실행한다. PostgreSQL 설치 런북의 [Datadog 호스트 Agent](postgresql-install.md#9-datadog-호스트-agent) 단계에 있는 설정 예시도 같이 고친다.
+새 호스트에 Agent가 없으면 부트스트랩 뒤 [Datadog 호스트 Agent](postgresql-install.md#9-datadog-호스트-agent)를 설치한 뒤 이 단계를 수행한다. 호스트의 `/etc/datadog-agent/conf.d/postgres.d/conf.yaml`에서 `database_autodiscovery.include`에 `<db>$`를 추가한다. `sudo systemctl restart datadog-agent`를 실행한다. PostgreSQL 설치 런북의 [Datadog 호스트 Agent](postgresql-install.md#9-datadog-호스트-agent) 단계에 있는 설정 예시도 같이 고친다.
 
 ### 5. 현재 구성 갱신
 

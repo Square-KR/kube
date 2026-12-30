@@ -8,8 +8,8 @@
 
 ### 1. `.env` 업로드
 
-`.env` 파일을 한 번에 올릴 때는 다음 스크립트를 사용한다.
+다음 명령은 운영 SSM 경로에서 기존 값을 덮어쓴다. 실행 전에 AWS 계정, 대상 경로, 저장소 밖에 둔 운영용 `.env.prod` 파일을 확인한다.
 
 ```bash
-PREFIX=/dev/notification-backend ENV_FILE=.env scripts/env-to-ssm.sh
+PREFIX=/prod/notification-backend ENV_FILE="$HOME/.config/squarek8s/notification-backend.env.prod" scripts/env-to-ssm.sh
 ```

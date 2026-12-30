@@ -1,6 +1,6 @@
 # OKE 업그레이드
 
-마지막 검증일은 2026-11-19이고, 검증한 작업은 제어 플레인 `v1.36.4 → v1.37.1` 업그레이드와 Envoy 프록시 2개 구성에서 워커 2대 교체다. [제어 플레인 업그레이드와 워커 이미지 변경](#3-제어-플레인-업그레이드와-워커-이미지-변경) 단계의 버전과 이미지 동시 변경을 여러 minor에 걸쳐 반복하는 경우는 미검증이다.
+마지막 검증일은 2026-11-19이고, 검증한 작업은 제어 플레인 `v1.36.4에서 v1.37.1로` 업그레이드와 Envoy 프록시 2개 구성에서 워커 2대 교체다. [제어 플레인 업그레이드와 워커 이미지 변경](#3-제어-플레인-업그레이드와-워커-이미지-변경) 단계의 버전과 이미지 동시 변경을 여러 minor에 걸쳐 반복하는 경우는 미검증이다.
 
 ## 목적과 범위
 
@@ -59,6 +59,8 @@ node pool 설정 변경은 새로 만드는 노드에만 적용된다. 기존 �
 
 이 단계는 비우는 노드의 파드를 재시작한다. 새 노드는 이미지 캐시가 비어 있어, 큰 이미지(ArgoCD 650 MB, notification-backend 830 MB)를 쓰는 파드는 다시 뜨기까지 3분쯤 걸린다. 그동안 replicas 1인 서비스는 503을 반환한다. 실제 503 시간은 [OKE 1.37 업그레이드와 시스템 컴포넌트 정리 기록](../incidents/2026-11-19-oke-1.37-upgrade.md)에 있다.
 
+GARM을 사용하면 drain 전에 [확장 중단과 재개](garm.md#2-확장-중단과-재개)에 따라 신규 확장을 중단한다. 실행 중인 작업이 끝나고 잔여 러너가 없는지 확인한다.
+
 1. `node_config_details.size`를 3으로 올리고 apply한다. 새 노드가 `Ready`이고 그 노드의 DaemonSet 파드가 모두 Running이 될 때까지 기다린다.
 2. 기존 노드를 하나씩 비운다. Envoy 프록시는 PDB `minAvailable: 1`이라 하나씩만 내려간다. 노드별 분산 설정 때문에 프록시는 프록시가 없는 노드로 옮겨간다.
 
@@ -77,17 +79,11 @@ node pool 설정 변경은 새로 만드는 노드에만 적용된다. 기존 �
      --is-decrement-size false --force   # 마지막 기존 노드는 true
    ```
 
-4. `main.tf`의 `size`를 2로 되돌린다. plan이 "No changes"인지 확인한다.
-5. OCI는 새 노드의 부트 볼륨을 VPU 10으로 만든다. node pool에는 VPU 설정이 없으므로 OCI CLI로 120으로 올린다. 볼륨은 연결된 상태로 바뀐다.
+4. `main.tf`의 `size`를 2로 되돌린다. GARM을 사용하면 새 워커의 사설 IP를 확인한다. `terraform plan`에서 `ci_garm` 송신 규칙이 현재 워커별 `/32`의 TCP `30097`만 허용하도록 바뀌는지 확인하고 적용한다. 풀의 메타데이터와 콜백 주소가 현재 워커로 연결되도록 갱신한다. [GARM 런북](garm.md#3-컨트롤러-재구성)에 따라 TLS를 확인한 뒤 [확장 중단과 재개](garm.md#2-확장-중단과-재개)에 따라 풀을 다시 연다. 마지막 plan이 `No changes`인지 확인한다. 워커 교체와 GARM 송신 규칙 갱신을 함께 수행하는 절차는 미검증이다.
+5. OCI는 새 노드의 부트 볼륨을 VPU 10으로 만든다. OCI 콘솔에서 새 워커의 인스턴스를 열고 해당 인스턴스에 연결한 부트 볼륨의 OCID와 현재 VPU를 확인한다. 현재 VPU가 120이 아닌 새 부트 볼륨마다 다음 명령을 실행한다. 실행 전에 명령의 OCID를 연결 정보와 대조한다. 실행 뒤 해당 볼륨이 120 VPU인지 확인한다.
 
    ```bash
-   C=$(sed -n 's/^compartment_id *= *"\(.*\)"/\1/p' terraform.tfvars)
-   oci bv boot-volume list --profile k8s-tf --compartment-id "$C" --availability-domain "kNcC:AP-SEOUL-1-AD-1" --all \
-     --query 'data[?"lifecycle-state"==`"AVAILABLE"` && "vpus-per-gb"!=`120`].id' --raw-output \
-     | python3 -c 'import json,sys; print("\n".join(json.load(sys.stdin)))' \
-     | while read -r BV; do
-         oci bv boot-volume update --profile k8s-tf --boot-volume-id "$BV" --vpus-per-gb 120 --force --wait-for-state AVAILABLE
-       done
+   oci bv boot-volume update --profile k8s-tf --boot-volume-id "<boot-volume-ocid>" --vpus-per-gb 120 --wait-for-state AVAILABLE
    ```
 
 6. Datadog 모니터 "호스트 또는 Agent 통신 중단"과 "노드 NotReady"에서 삭제한 노드의 그룹을 Resolve한다. 삭제한 노드는 두 모니터에 Alert 그룹 또는 Warn 그룹으로 남는다.

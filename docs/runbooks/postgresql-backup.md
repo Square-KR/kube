@@ -124,10 +124,10 @@ sudo -u postgres psql -c 'CREATE DATABASE <db>_restore OWNER <role>' \
 
 #### 새 호스트에 복원
 
-DB 호스트와 볼륨을 모두 잃었을 때 매시간 덤프로 모든 DB를 복원한다. 이전 DB가 없으므로 덤프 이후의 쓰기는 되찾을 수 없다.
+DB 호스트와 볼륨을 모두 잃었을 때 매시간 덤프로 모든 DB를 복원한다. 덤프 이후의 쓰기는 되찾을 수 없다. 새 호스트에서 전체 덤프를 복원하는 절차는 미검증이다.
 
-1. [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)의 1단계대로 서비스 다섯 개를 모두 멈춘다. 하나라도 켜져 있으면 DB가 생기는 순간 연결해 지난 작업을 다시 실행한다.
-2. `terraform plan`을 확인하고 apply해 호스트와 볼륨을 만든다. 그다음 [PostgreSQL 설치 런북](postgresql-install.md)의 1단계부터 5단계까지 수행한다. 6단계는 다음 단계의 `globals.sql`이 대신한다. 서비스 DB를 미리 만들면 이름을 바꿀 수 없다.
+1. 아직 클러스터를 부트스트랩하지 않았으면 DB 복원과 연결 확인까지 부트스트랩을 보류한다. 기존 클러스터가 있으면 [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)의 1단계대로 서비스 다섯 개를 모두 멈춘다. 서비스가 켜져 있으면 DB가 생기는 순간 연결해 지난 작업을 다시 실행한다.
+2. 새 호스트와 빈 볼륨이 없으면 `terraform plan`을 확인하고 apply해 만든다. 그다음 [PostgreSQL 설치 런북](postgresql-install.md)의 1단계부터 5단계까지 수행한다. 6단계는 다음 단계의 `globals.sql`이 대신한다. 서비스 DB를 미리 만들면 이름을 바꿀 수 없다.
 3. 같은 시각의 `globals.sql`과 [서비스 DB](../../README.md#postgresql-적용-구성) 다섯 개의 `<db>.dump`를 호스트로 보내고 역할을 만든다. `postgres` 역할이 이미 있다는 오류만 나와야 한다.
 
    ```bash
@@ -143,8 +143,8 @@ DB 호스트와 볼륨을 모두 잃었을 때 매시간 덤프로 모든 DB를 
    sudo -u postgres psql -c 'ALTER DATABASE <db>_restore RENAME TO <db>'
    ```
 
-8. 설치 런북의 7단계를 `postgres` DB에서만 수행하고, 8단계부터 끝까지 이어간다. 7단계의 `CREATE ROLE`, `\password`, `GRANT pg_monitor`는 건너뛴다.
-9. 서비스를 하나씩 열고 readiness와 읽기, 쓰기를 확인한다. 호스트의 덤프 파일을 지운다.
+8. 설치 런북의 7단계를 `postgres` DB에서만 수행하고 8단계로 Tailscale을 준비한다. 7단계의 `CREATE ROLE`, `\password`, `GRANT pg_monitor`는 건너뛴다. DB 접속, 역할과 SSM 설정을 확인한다.
+9. 호스트의 덤프 파일을 지운다. 새 클러스터는 [GitOps 부트스트랩](new-cluster.md#4-gitops-부트스트랩)으로 돌아간다. 기존 클러스터는 서비스를 하나씩 열고 readiness와 읽기, 쓰기를 확인한다. `datadog-secret`이 준비되면 설치 런북의 9단계부터 수행한다.
 
 ### 3. 서비스 DB 하나 되돌리기
 

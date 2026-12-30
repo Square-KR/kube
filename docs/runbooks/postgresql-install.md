@@ -4,11 +4,11 @@
 
 ## 목적과 범위
 
-Bastion 인스턴스(`10.20.0.45`)에 PostgreSQL을 설치하고 역할, 서비스 DB, Tailscale, Datadog 호스트 Agent, 볼륨 백업 점검, 매시간 덤프를 구성한다. 인스턴스를 의도적으로 재생성하면 이 문서의 절차를 처음부터 다시 수행한다.
+Bastion 인스턴스(`10.20.0.45`)에 PostgreSQL을 설치하고 역할, 서비스 DB, Tailscale, Datadog 호스트 Agent, 볼륨 백업 점검, 매시간 덤프를 구성한다. 새 인스턴스의 데이터 볼륨에 기존 데이터가 있으면 [기존 볼륨 보존](#기존-볼륨-보존)부터 시작한다.
 
 ## 사전 조건
 
-- `terraform apply`로 Bastion 인스턴스와 빈 데이터 볼륨이 연결된 상태
+- `terraform apply`로 Bastion 인스턴스에 데이터 볼륨을 연결한 상태
 - `~/.ssh/squarek8s` SSH 키, 저장소 루트의 `terraform` 출력 조회 권한
 - [Datadog 호스트 Agent](#9-datadog-호스트-agent) 단계에 쓸 클러스터 `kubectl` 접근과 AWS SSM 조회 권한
 
@@ -31,6 +31,12 @@ echo "UUID=$PGDATA_UUID /var/lib/postgresql ext4 defaults,noatime 0 2" | sudo te
 sudo mount -a
 findmnt /var/lib/postgresql
 ```
+
+#### 기존 볼륨 보존
+
+새 호스트에서 기존 볼륨을 사용하는 절차는 미검증이다. [OCI 인프라 생성](new-cluster.md#1-oci-인프라-생성)에서 보존한 볼륨의 OCID와 파일시스템 UUID를 대조한다. 새 호스트의 `/etc/fstab`에 기존 파일시스템의 UUID로 마운트 항목을 추가한다. `/var/lib/postgresql`에 마운트하고 `findmnt /var/lib/postgresql`로 확인한다. 기존 파일시스템은 포맷하지 않는다.
+
+기동 전에 데이터 디렉터리의 메이저 버전과 일치하는 PostgreSQL 패키지와 보존한 `/etc/postgresql` 설정을 준비한다. 패키지 설치가 새 클러스터를 자동으로 만들거나 PostgreSQL을 먼저 기동하지 않도록 한다. 기존 역할과 DB를 유지한다. 3단계부터 5단계까지 확인하고 8단계로 Tailscale을 준비한다. 새 클러스터를 구축 중이면 [GitOps 부트스트랩](new-cluster.md#4-gitops-부트스트랩)으로 돌아간다. 기존 클러스터에서는 `datadog-secret`을 확인하고 9단계부터 진행한다.
 
 ### 2. PostgreSQL 설치와 체크섬
 
@@ -217,7 +223,7 @@ CREATE ROLE square_admin LOGIN SUPERUSER;
 security add-generic-password -a square_admin -s squarek8s-postgresql -w
 ```
 
-다음 단계로 넘어가기 전에 [서비스 DB 추가 런북](postgresql-service-db.md)으로 서비스 DB와 역할을 하나 이상 만든다. 이때 그 런북의 3단계와 4단계는 건너뛴다. 두 단계의 일은 아래 7단계와 9단계에서 한다. [Datadog DBM 역할](#7-datadog-dbm-역할) 단계와 [Datadog 호스트 Agent](#9-datadog-호스트-agent) 단계에 서비스 DB가 필요하다.
+[서비스 DB 추가 런북](postgresql-service-db.md)의 1단계와 2단계를 따라 배포 대상 서비스의 DB, 역할, SSM 값을 모두 준비한다. 기존 DB와 역할은 다시 만들지 않는다. Datadog DBM 역할과 호스트 Agent는 이 런북의 7단계와 9단계에서 설정한다. DB와 SSM 값이 준비되면 7단계와 8단계를 수행한다.
 
 ### 7. Datadog DBM 역할
 
@@ -283,7 +289,7 @@ Tailscale 관리 콘솔에서 장치의 `10.20.0.0/16` route를 승인한다. �
 
 이 인스턴스의 Agent가 호스트 지표(CPU, 메모리, swap, `/var/lib/postgresql` 디스크)와 PostgreSQL 지표, DBM을 모두 수집한다. Datadog는 자체 호스팅 DB를 DB 호스트의 Agent로 모니터링하도록 안내한다. 호스트 이름은 `squarek8s-postgresql`이다.
 
-다음 명령은 노트북의 저장소 루트에서 실행한다. API key는 화면에 출력하지 않고 클러스터 Secret에서 SSH 표준입력으로 넘긴다.
+GitOps 부트스트랩을 마치고 `datadog` 네임스페이스의 `datadog-secret`이 준비되면 다음 명령을 노트북의 저장소 루트에서 실행한다. API key는 화면에 출력하지 않고 클러스터 Secret에서 SSH 표준입력으로 넘긴다.
 
 ```bash
 kubectl -n datadog get secret datadog-secret -o jsonpath='{.data.api-key}' | base64 -d \
@@ -478,8 +484,8 @@ sudo -u postgres psql -Atqc "SHOW shared_buffers; SHOW effective_cache_size; SHO
 
 ```bash
 kubectl get applications -n argocd
-kubectl get rollout,pods -n dev
-kubectl logs -n dev -l app=notification-backend --tail=100
+kubectl get rollout,pods -n prod
+kubectl logs -n prod -l app.kubernetes.io/instance=notification-backend --tail=100
 ```
 
 노트북에서 Tailscale 경로를 확인한다.

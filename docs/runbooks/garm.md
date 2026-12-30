@@ -40,11 +40,14 @@ kubectl -n garm port-forward deployment/garm 9997:9997
 
 ### 3. 컨트롤러 재구성
 
-1. [전용 PostgreSQL DB와 역할](postgresql-service-db.md)을 준비한다. SSM의 `/infrastructure/garm/`에 `config.toml`, `oci.toml`, `oci.pem`을 SecureString으로 보관한다. DB 연결에 TLS를 요구한다.
-2. [GARM 애플리케이션](../../system/garm/application.yaml)을 ArgoCD에서 수동 동기화한다. 컨트롤러는 한 개만 실행한다. 새 DB에서만 외부 웹훅을 연결하기 전에 `garm-cli init --name square-ci --url http://127.0.0.1:9997`을 실행한다.
-3. `garm-cli controller update --minimum-job-age-backoff 60`으로 확장 대기를 설정한다. GitHub App은 두 비공개 저장소에만 설치한다. 조직 러너 관리 권한은 조직 전체에 적용된다.
-4. SSM의 `webhook.conf`에 컨트롤러 ID를 포함한 루프백 주소로 전달하는 `proxy_pass` 지시문을 넣는다. 외부에는 `POST /webhooks/github`만 열고 두 저장소의 `workflow_job` 이벤트를 구독한다.
-5. [러너 이미지와 설치 스크립트](../../terraform/ci-image/README.md)를 준비한다. OKE 워커를 교체하면 Terraform의 송신 허용 목록과 풀의 내부 호스트 주소를 함께 갱신한다. Pod가 있는 노드에서 메타데이터와 콜백의 TLS 연결을 확인한다.
+새 DB에서 임시 웹훅 설정으로 기동하는 절차는 미검증이다.
+
+1. [전용 PostgreSQL DB와 역할](postgresql-service-db.md)을 준비한다. SSM의 `/infrastructure/garm/`에 `config.toml`, `oci.toml`, `oci.pem`, `webhook.conf`를 SecureString으로 보관한다. `config.toml`의 DB 연결에 TLS를 요구한다. OCI 공급자 계정에 `oci.pem`에 대응하는 공개 API 키를 등록한다. `oci.toml`의 구획, 서브넷, NSG, 사용자 ID를 Terraform `ci_runner` 출력과 대조한다.
+2. 새 DB에 컨트롤러 ID가 없으면 `webhook.conf`에 먼저 `return 503;`을 넣는다. 프록시가 이 파일을 필수 마운트하므로 파일이 있어야 Pod가 기동한다. 기존 DB에는 같은 시점의 웹훅 설정을 쓴다.
+3. [GARM 애플리케이션](../../system/garm/application.yaml)을 ArgoCD에서 수동으로 sync한다. `garm-config`와 `garm-webhook` ExternalSecret, `garm-ci-tls` Secret을 확인한다. 컨트롤러는 한 개만 실행한다. [배정과 비용 확인](#1-배정과-비용-확인)의 포트 전달로 관리 API에 연결한다. 새 DB에서만 `garm-cli init --name square-ci --url http://127.0.0.1:9997`을 실행한다.
+4. `garm-cli controller update --minimum-job-age-backoff 60`으로 확장 대기를 설정한다. GitHub App은 두 비공개 저장소에만 설치한다. 조직 러너 관리 권한은 조직 전체에 적용된다. 웹훅을 구독하기 전에 GitHub 조직 연결과 자격 증명을 확인한다. 조직 풀을 비활성 상태로 구성하고 `square-ci` 라벨, 최소 대기 러너 수와 최대 대수를 확인한다.
+5. SSM의 `webhook.conf`에 컨트롤러 ID를 포함한 루프백 주소로 전달하는 `proxy_pass` 지시문을 넣는다. 임시 설정을 썼으면 External Secrets가 Secret을 갱신하고 새 Pod가 준비될 때까지 기다린다. 그 뒤 두 저장소의 `workflow_job` 이벤트를 구독한다. 외부에는 `POST /webhooks/github`만 연다.
+6. [러너 이미지와 설치 스크립트](../../terraform/ci-image/README.md)를 준비한다. 워커가 준비되면 `ci_garm_enabled`로 현재 워커 사설 IP별 TCP `30097` 송신을 허용한다. 풀의 메타데이터와 콜백은 `garm-ci.sqr.kr` 인증서 이름을 유지하고 현재 GARM Pod가 있는 워커의 NodePort로 연결한다. CI 서브넷에서 두 경로의 TLS 검증이 성공하는지 확인한 뒤 풀을 연다.
 
 ## 검증
 
