@@ -40,7 +40,6 @@ flowchart LR
 | 운영 도구 | `argocd.sqr.kr`은 같은 LB를 가리키는 Cloudflare 프록시 A 레코드를 쓴다 |
 | [Bunny 원본](docs/runbooks/bunny-origin-nsg.md) | [NSG 4개](terraform/bunny.tf)로 Bunny IPv4만 허용한다. 원본 HTTPS 주소는 SSM에 저장한다. Bunny가 공개 호스트 이름으로 원본 인증서를 검증한다. [Envoy](networking/gateway/bunny.yaml)가 호스트별 `X-Origin-Verify`를 검증하고 제거한다 |
 | [Bunny 정책](charts/bunny/README.md) | Standard 네트워크, Shield Basic. 서비스별 IP당 10초에 100건을 초과하면 60초간 제한한다. Crossplane은 자동 생성된 Shield를 조회만 한다 |
-| [보존 중인 CloudFront 구성](docs/cloudfront-migration.md) | 공개 원본과 서비스 DNS 연결 없이 배포 2개와 웹 ACL을 유지한다. ACK WAFv2 `1.11.0`과 [`cloudfront-policy` CronJob](docs/runbooks/cloudfront.md)이 설정을 계속 관리한다 |
 | [Bunny 공급자 설치](charts/bunny-platform/README.md) | Crossplane `v2.5.0`, Family와 CDN 공급자 `v1.1.1-square.1`. 리비전은 수동으로 활성화한다 |
 | 모니터링 | Datadog `us5.datadoghq.com`. 클러스터 Agent(APM, 컨테이너 로그, OTEL)와 DB 호스트 Agent(호스트 지표, PostgreSQL DBM) |
 | 원격 DB 관리 | Tailscale subnet router `10.20.0.0/16` |

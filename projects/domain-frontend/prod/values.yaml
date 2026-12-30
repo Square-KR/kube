@@ -16,15 +16,7 @@ route:
     - sqr.kr
   sectionName: sqr-kr-apex-https
   additionalSectionNames:
-    - edge-sqr-kr-apex-https
     - bunny-domain-frontend-https
 
-cloudfront:
-  cache:
-    enabled: true
-    paths:
-      - /_next/static/*
-  security:
-    profile: web
-    wafProfile: standard
-    blockedUserAgents: []
+bunny:
+  profile: web

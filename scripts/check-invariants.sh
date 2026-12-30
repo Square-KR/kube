@@ -114,7 +114,7 @@ for values_file in projects/*/*/values.yaml; do
   done < <(yq -N 'select(.kind == "HTTPRoute") | .spec.parentRefs[0].sectionName + "\t" + (.spec.hostnames | join(" "))' "$rendered")
 done
 
-python3 scripts/check-cloudfront.py "$work" || fail cloudfront "origin or project configuration mismatch"
+python3 scripts/check-bunny.py "$work" || fail bunny "origin or project configuration mismatch"
 
 reloader=system/reloader/application.yaml
 expect "$reloader" '.spec.source.helm.valuesObject.reloader.syncAfterRestart' false "reloader.syncAfterRestart must be false"
@@ -142,10 +142,9 @@ expect "$bunny_lb" '.spec.ports | sort_by(.port) | map([.port, .targetPort, .pro
 nsgs='."oci.oraclecloud.com/oci-network-security-groups" | split(",")'
 cloudflare_nsg="$(yq "$proxy.envoyService.annotations | $nsgs | .[0]" "$envoy")"
 expect "$bunny_lb" ".metadata.annotations | $nsgs | .[0]" "$cloudflare_nsg" "Bunny LB must retain the Cloudflare NSG"
-cloudfront_nsg="$(yq "$proxy.envoyService.annotations | $nsgs | .[1]" "$envoy")"
+expect "$envoy" "$proxy.envoyService.annotations | $nsgs | length" 1 "EnvoyProxy must retain only the Cloudflare NSG"
 expect "$bunny_lb" ".metadata.annotations | $nsgs | length" 5 "Bunny LB needs five NSGs"
 expect "$bunny_lb" ".metadata.annotations | $nsgs | unique | length" 5 "Bunny LB needs distinct NSGs"
-expect "$bunny_lb" ".metadata.annotations | $nsgs | contains([\"$cloudfront_nsg\"])" false "Bunny LB must exclude CloudFront"
 
 datadog=observability/datadog/datadog-agent.yaml
 expect "$datadog" 'select(.kind == "DatadogAgent") | .spec.override.nodeAgent.securityContext.seLinuxOptions.type' spc_t \

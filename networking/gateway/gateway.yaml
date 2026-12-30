@@ -60,57 +60,6 @@ spec:
         namespaces:
           from: All
 
-    - name: edge-sqr-kr-apex-https
-      protocol: HTTPS
-      port: 8443
-      hostname: sqr.kr
-      tls:
-        mode: Terminate
-        certificateRefs:
-          - group: ""
-            kind: Secret
-            name: sqr-kr-apex-tls
-      allowedRoutes:
-        namespaces:
-          from: Selector
-          selector:
-            matchLabels:
-              kubernetes.io/metadata.name: prod
-
-    - name: edge-sqr-kr-wildcard-https
-      protocol: HTTPS
-      port: 8443
-      hostname: "*.sqr.kr"
-      tls:
-        mode: Terminate
-        certificateRefs:
-          - group: ""
-            kind: Secret
-            name: sqr-kr-wildcard-tls
-      allowedRoutes:
-        namespaces:
-          from: Selector
-          selector:
-            matchLabels:
-              kubernetes.io/metadata.name: prod
-
-    - name: edge-mllm-kr-https
-      protocol: HTTPS
-      port: 8443
-      hostname: mllm.kr
-      tls:
-        mode: Terminate
-        certificateRefs:
-          - group: ""
-            kind: Secret
-            name: mllm-kr-tls
-      allowedRoutes:
-        namespaces:
-          from: Selector
-          selector:
-            matchLabels:
-              kubernetes.io/metadata.name: prod
-
     - name: bunny-domain-frontend-https
       protocol: HTTPS
       port: 9443

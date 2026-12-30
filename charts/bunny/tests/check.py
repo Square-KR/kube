@@ -87,7 +87,7 @@ for item in helm["fileParameters"]:
         assert headers["actions"][0]["parameter2SecretRef"] == {"name": zone + "-origin", "key": "verify"}
     cache = resources["Edgerule", zone + "-cache"]["forProvider"]
     assert cache["actions"] == [{"type": "OverrideCacheTime", "parameter1": "0"}]
-    if yq(".cloudfront.cache.enabled", CHART / item["path"]):
+    if yq(".bunny.profile", CHART / item["path"]) == "web":
         triggers = cache["triggers"]
         assert cache["matchType"] == "MatchAny" and triggers[0]["matchType"] == "MatchNone"
         assert triggers[0]["patterns"] == [f"https://{host}/_next/static/*"]
