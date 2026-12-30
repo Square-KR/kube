@@ -1,0 +1,154 @@
+{{- $hosts := dict -}}
+{{- range $project, $options := .Values.zones }}
+{{- if not (regexMatch "^[a-z0-9][a-z0-9-]{0,40}[a-z0-9]$" $project) }}{{ fail "invalid project name" }}{{ end }}
+{{- $app := fromYaml (required (printf "missing project %s" $project) (get $.Values.projects $project)) }}
+{{- $policy := required "missing service policy" $app.cloudfront }}
+{{- $profile := $policy.security.profile }}
+{{- if or (not (has $profile (list "web" "api"))) (ne $policy.security.wafProfile "standard") $policy.security.blockedUserAgents }}
+  {{- fail (printf "%s: unsupported security policy" $project) }}
+{{- end }}
+{{- if ne (len $app.route.hostnames) 1 }}{{ fail "one hostname per zone is required" }}{{ end }}
+{{- $host := first $app.route.hostnames }}
+{{- if or (hasKey $hosts $host) (not (regexMatch "^[a-z0-9][a-z0-9.-]*[a-z0-9]$" $host)) }}{{ fail "duplicate or invalid hostname" }}{{ end }}
+{{- $_ := set $hosts $host true }}
+{{- $cache := $policy.cache.enabled }}
+{{- if not (kindIs "bool" $cache) }}{{ fail "cache.enabled must be boolean" }}{{ end }}
+{{- if and $cache (or (ne $profile "web") (not (deepEqual $policy.cache.paths (list "/_next/static/*")))) }}
+  {{- fail "only public Next.js assets may be cached" }}
+{{- end }}
+{{- if not (kindIs "bool" $options.attachHostname) }}{{ fail "attachHostname must be boolean" }}{{ end }}
+{{- $zone := printf "squarekr-%s" $project }}
+{{- $ctx := dict "namespace" $.Release.Namespace "zone" $zone }}
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: {{ $zone }}-origin
+  namespace: {{ $.Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  refreshInterval: 5m
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: aws-ssm
+  target:
+    name: {{ $zone }}-origin
+    template:
+      mergePolicy: Merge
+      data:
+        viewerIP: "%{User.IP}"
+  data:
+    - secretKey: url
+      remoteRef:
+        key: /infrastructure/bunny/origin/url
+    - secretKey: verify
+      remoteRef:
+        key: /infrastructure/bunny/origin/{{ $project }}/verify
+{{ include "bunny.resource" (merge (dict "kind" "Pullzone" "name" $zone "wave" "-1") $ctx) }}
+    name: {{ $zone }}
+    origin:
+      type: OriginUrl
+      urlSecretRef:
+        name: {{ $zone }}-origin
+        key: url
+      forwardHostHeader: true
+      verifySsl: true
+    routing:
+      tier: Standard
+    stripCookies: false
+    cacheEnabled: {{ $cache }}
+    cacheExpirationTime: {{ ternary -1 0 $cache }}
+    cacheErrors: false
+    cacheVary: [querystring]
+    sortQuerystring: false
+    requestCoalescingEnabled: false
+{{ include "bunny.resource" (merge (dict "kind" "Shield" "name" $zone "wave" "0") $ctx) }}
+    tier: Basic
+    waf:
+      enabled: true
+      mode: Block
+    ddos:
+      level: Medium
+{{ include "bunny.resource" (merge (dict "kind" "RatelimitRule" "name" $zone "wave" "1") $ctx) }}
+    name: {{ $zone }}-ip
+    condition:
+      - variable: REQUEST_URI
+        operator: BEGINSWITH
+        value: /
+    limit:
+      counterKey: IP
+      interval: 300
+      requests: 3000
+    response:
+      action: RateLimit
+      interval: 300
+{{ include "bunny.resource" (merge (dict "kind" "Edgerule" "name" (printf "%s-host" $zone) "wave" "0") $ctx) }}
+    enabled: true
+    description: Restrict requests to service routes
+    priority: 1
+    actions:
+      - type: BlockRequest
+    triggers:
+      - type: Url
+        matchType: MatchNone
+        patterns: ["https://{{ $host }}/*"]
+      {{- if eq $profile "api" }}
+      - type: Url
+        matchType: MatchAny
+        patterns: ["https://{{ $host }}/_next/static/*"]
+      {{- end }}
+{{ include "bunny.resource" (merge (dict "kind" "Edgerule" "name" (printf "%s-cache" $zone) "wave" "0") $ctx) }}
+    enabled: true
+    description: Bypass dynamic requests
+    priority: 2
+    matchType: MatchAny
+    actions:
+      - type: OverrideCacheTime
+        parameter1: "0"
+    triggers:
+      - type: Url
+        {{- if $cache }}
+        matchType: MatchNone
+        patterns: ["https://{{ $host }}/_next/static/*"]
+      - type: RequestMethod
+        matchType: MatchNone
+        patterns: [GET, HEAD]
+      - type: RequestHeader
+        parameter1: Authorization
+        matchType: MatchAny
+        patterns: ["*"]
+      - type: RequestHeader
+        parameter1: Cookie
+        matchType: MatchAny
+        patterns: ["*"]
+        {{- else }}
+        matchType: MatchAny
+        patterns: ["*"]
+        {{- end }}
+{{ include "bunny.resource" (merge (dict "kind" "Edgerule" "name" (printf "%s-headers" $zone) "wave" "0") $ctx) }}
+    enabled: true
+    description: Set trusted origin headers
+    priority: 3
+    actions:
+      - type: SetRequestHeader
+        parameter1: X-Origin-Verify
+        parameter2SecretRef:
+          name: {{ $zone }}-origin
+          key: verify
+      - type: SetRequestHeader
+        parameter1: CF-Connecting-IP
+        parameter2SecretRef:
+          name: {{ $zone }}-origin
+          key: viewerIP
+    triggers:
+      - type: Url
+        matchType: MatchAny
+        patterns: ["https://{{ $host }}/*"]
+{{ if $options.attachHostname }}
+{{ include "bunny.resource" (merge (dict "kind" "Hostname" "name" $zone "wave" "2") $ctx) }}
+    name: {{ $host | quote }}
+    forceSsl: true
+    tlsEnabled: true
+{{ end }}
+{{ end }}
