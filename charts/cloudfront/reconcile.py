@@ -40,6 +40,8 @@ def static_behavior(default):
         "AllowedMethods": {"Quantity": 2, "Items": ["GET", "HEAD"],
                            "CachedMethods": {"Quantity": 2, "Items": ["GET", "HEAD"]}},
         "SmoothStreaming": False,
+        "FieldLevelEncryptionId": "",
+        "LambdaFunctionAssociations": {"Quantity": 0},
         "TrustedSigners": {"Enabled": False, "Quantity": 0},
         "TrustedKeyGroups": {"Enabled": False, "Quantity": 0},
         "Compress": True,
