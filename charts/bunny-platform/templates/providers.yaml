@@ -1,0 +1,41 @@
+{{- if .Values.enabled }}
+apiVersion: pkg.crossplane.io/v1beta1
+kind: DeploymentRuntimeConfig
+metadata:
+  name: bunny-arm64
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  deploymentTemplate:
+    spec:
+      selector: {}
+      template:
+        spec:
+          nodeSelector:
+            kubernetes.io/arch: arm64
+          containers:
+            - name: package-runtime
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+{{- range $name := list "provider-family-bunnynet" "provider-bunnynet-cdn" }}
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: {{ $name }}
+spec:
+  package: ghcr.io/square-kr/{{ $name }}:{{ $.Values.packageVersion }}
+  packagePullPolicy: IfNotPresent
+  revisionActivationPolicy: Manual
+  revisionHistoryLimit: 1
+  # CDN 패키지가 별도 버전의 family 패키지를 설치하지 않도록 두 패키지를 Git에서 함께 관리한다.
+  skipDependencyResolution: true
+  runtimeConfigRef:
+    name: bunny-arm64
+{{- end }}
+{{- end }}
