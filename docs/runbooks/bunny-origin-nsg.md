@@ -11,7 +11,7 @@
    ```
 
 2. 기존 OCI Object Storage backend의 state로 Terraform plan을 확인한 뒤 적용한다. [OCI 한도](https://docs.oracle.com/en-us/iaas/Content/Network/Concepts/securityrules.htm)는 LB당 NSG 다섯 개와 NSG당 규칙 120개다. 한 그룹의 기존 규칙과 새 규칙을 합친 수가 120개를 넘으면 폐기 대역의 제거를 먼저 적용한다.
-3. NSG를 새로 만들 때는 아래 출력값을 새 Envoy 서비스의 `oci.oraclecloud.com/oci-network-security-groups` 어노테이션에 넣는다. CIDR만 갱신할 때는 어노테이션 변경이 필요 없다.
+3. NSG를 새로 만들 때는 아래 출력값을 [`envoy-bunny` Service](../../networking/gateway/envoy-bunny.yaml)의 `oci.oraclecloud.com/oci-network-security-groups` 어노테이션에 넣는다. CIDR만 갱신할 때는 어노테이션 변경이 필요 없다.
 
    ```bash
    terraform -chdir=terraform output -raw bunny_lb_nsg_ids
