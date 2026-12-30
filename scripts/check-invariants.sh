@@ -122,6 +122,7 @@ expect "$reloader" '.spec.source.helm.valuesObject.reloader.reloadStrategy' anno
 
 envoy=networking/gateway/envoy.yaml
 proxy='select(.kind == "EnvoyProxy") | .spec.provider.kubernetes'
+expect "$envoy" "$proxy.envoyService.type" ClusterIP "Only envoy-bunny may provision the public Envoy load balancer"
 expect "$envoy" "$proxy.envoyService.annotations[\"oci.oraclecloud.com/security-rule-management-mode\"]" None \
   "envoyService annotation oci.oraclecloud.com/security-rule-management-mode must be \"None\""
 expect "$envoy" "$proxy.envoyService.externalTrafficPolicy" Local "envoyService.externalTrafficPolicy must be Local"
