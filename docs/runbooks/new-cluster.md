@@ -47,10 +47,11 @@ terraform plan -out=squarek8s.tfplan
 terraform apply squarek8s.tfplan
 ```
 
-Envoy LoadBalancer NSG의 OCID가 틀리면 LoadBalancer가 Cloudflare 트래픽을 받지 못한다. Terraform이 NSG를 새로 만들면 다음 명령으로 OCID를 확인한다. 그 값을 `networking/gateway/envoy.yaml`의 `oci.oraclecloud.com/oci-network-security-groups`에 넣는다. 변경을 push한다.
+Envoy LoadBalancer NSG의 OCID가 틀리면 LoadBalancer가 해당 CDN 트래픽을 받지 못한다. Terraform이 NSG를 새로 만들면 다음 명령으로 OCID를 확인한다. 두 값을 쉼표로 연결해 `networking/gateway/envoy.yaml`의 `oci.oraclecloud.com/oci-network-security-groups`에 넣는다. 변경을 push한다.
 
 ```bash
 terraform output -raw envoy_lb_nsg_id
+terraform output -raw cloudfront_nsg_id
 ```
 
 ### 2. kubeconfig 생성
@@ -82,7 +83,7 @@ export AWS_SECRET_ACCESS_KEY=...
 
 Bastion 공인 IP와 Envoy LoadBalancer IP는 다시 만들면 바뀔 수 있다.
 
-Envoy LoadBalancer의 공인 IP를 확인한다. Cloudflare의 `sqr.kr`, `*.sqr.kr`, `mllm.kr` proxied A 레코드를 그 IP로 바꾼다.
+Envoy LoadBalancer의 공인 IP를 확인한다. Cloudflare에서 운영 도구와 와일드카드의 프록시 A 레코드, DNS 전용 `origin-cf.sqr.kr`의 A 레코드를 그 IP로 바꾼다. [CloudFront 배포](../cloudfront-migration.md)의 공개 CNAME과 ACM 검증 레코드는 유지한다.
 
 ## 검증
 
