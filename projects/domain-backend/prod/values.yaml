@@ -25,3 +25,5 @@ route:
   hostnames:
     - domain-api.sqr.kr
   sectionName: sqr-kr-wildcard-https
+  additionalSectionNames:
+    - edge-sqr-kr-wildcard-https

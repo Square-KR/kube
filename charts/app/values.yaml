@@ -34,6 +34,7 @@ imagePullSecrets:
 route:
   hostnames: []
   sectionName: ""
+  additionalSectionNames: []
   gateway:
     name: http
     namespace: infra

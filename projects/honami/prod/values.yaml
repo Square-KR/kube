@@ -17,3 +17,5 @@ route:
   hostnames:
     - mllm.kr
   sectionName: mllm-kr-https
+  additionalSectionNames:
+    - edge-mllm-kr-https

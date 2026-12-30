@@ -111,7 +111,7 @@ for values_file in projects/*/*/values.yaml; do
         fail "$values_file" "hostname $host does not match listener $section hostname '${listener_host}'"
       fi
     done
-  done < <(yq 'select(.kind == "HTTPRoute") | .spec.parentRefs[0].sectionName + "\t" + (.spec.hostnames | join(" "))' "$rendered")
+  done < <(yq -N 'select(.kind == "HTTPRoute") | .spec.parentRefs[0].sectionName + "\t" + (.spec.hostnames | join(" "))' "$rendered")
 done
 
 reloader=system/reloader/application.yaml
