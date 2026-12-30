@@ -22,7 +22,8 @@ spec:
                 limits:
                   cpu: 500m
                   memory: 512Mi
-{{- range $name := list "provider-family-bunnynet" "provider-bunnynet-cdn" }}
+{{- $providers := list "provider-family-bunnynet" "provider-bunnynet-cdn" }}
+{{- range $name := $providers }}
 ---
 apiVersion: pkg.crossplane.io/v1
 kind: Provider
@@ -39,5 +40,25 @@ spec:
   skipDependencyResolution: true
   runtimeConfigRef:
     name: bunny-arm64
+{{- end }}
+{{- range $provider, $revision := .Values.approvedRevisions }}
+{{- if not (has $provider $providers) }}
+{{- fail (printf "unknown provider: %s" $provider) }}
+{{- end }}
+{{- if ne $revision.version $.Values.packageVersion }}
+{{- fail (printf "%s approval must match packageVersion" $provider) }}
+{{- end }}
+{{- if not (regexMatch (printf "^%s-[0-9a-f]{12}$" $provider) ($revision.name | default "")) }}
+{{- fail (printf "invalid ProviderRevision name for %s" $provider) }}
+{{- end }}
+---
+apiVersion: pkg.crossplane.io/v1
+kind: ProviderRevision
+metadata:
+  name: {{ $revision.name }}
+  annotations:
+    argocd.argoproj.io/sync-options: ServerSideApply=true,Validate=false,Prune=false,Delete=false
+spec:
+  desiredState: Active
 {{- end }}
 {{- end }}
