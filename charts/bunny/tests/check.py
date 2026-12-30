@@ -56,6 +56,7 @@ for item in helm["fileParameters"]:
     assert not resources["Shield", zone]["forProvider"]["waf"]["logHeaders"]
     rule = resources["RatelimitRule", zone]["forProvider"]
     assert re.fullmatch("[A-Za-z0-9 ]+", rule["name"])
+    assert rule["description"] == "Limit requests per IP"
     assert rule["limit"] == {"counterKey": "IP", "interval": 10, "requests": 100}
     assert rule["response"] == {"action": "RateLimit", "interval": 60}
     block = resources["Edgerule", zone + "-host"]["forProvider"]

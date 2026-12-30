@@ -17,16 +17,16 @@ spec:
         zones:
           domain-frontend:
             pullzoneId: 7288800
-            hostnameStage: attach
+            hostnameStage: managed
           domain-backend:
             pullzoneId: 7288799
-            hostnameStage: attach
+            hostnameStage: managed
           potato-diary:
             pullzoneId: 7288802
-            hostnameStage: attach
+            hostnameStage: managed
           honami:
             pullzoneId: 7288801
-            hostnameStage: attach
+            hostnameStage: managed
       fileParameters:
         - name: projects.domain-frontend
           path: ../../projects/domain-frontend/prod/values.yaml

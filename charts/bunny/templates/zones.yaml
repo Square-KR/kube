@@ -86,6 +86,7 @@ spec:
       level: Medium
 {{ include "bunny.resource" (merge (dict "kind" "RatelimitRule" "name" $zone) $ctx) }}
     name: Requests per IP
+    description: Limit requests per IP
     condition:
       - variable: REQUEST_URI
         operator: BEGINSWITH
