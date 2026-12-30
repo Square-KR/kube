@@ -39,6 +39,9 @@ def static_behavior(default):
         "CachePolicyId": ORIGIN_CACHE_WITH_QUERY,
         "AllowedMethods": {"Quantity": 2, "Items": ["GET", "HEAD"],
                            "CachedMethods": {"Quantity": 2, "Items": ["GET", "HEAD"]}},
+        "SmoothStreaming": False,
+        "TrustedSigners": {"Enabled": False, "Quantity": 0},
+        "TrustedKeyGroups": {"Enabled": False, "Quantity": 0},
         "Compress": True,
         "FunctionAssociations": default["FunctionAssociations"],
     }
@@ -61,15 +64,16 @@ def plan(cfg, domain, group):
                 sites[host]["cache"]["paths"] == [STATIC], "invalid cache scope")
     current = cfg["CacheBehaviors"].get("Items", [])
     require(all(item["PathPattern"] == STATIC for item in current), "unmanaged behavior")
+    for item in current:
+        require(not any(item.get(k, {}).get("Quantity") for k in
+                        ["TrustedKeyGroups", "TrustedSigners", "LambdaFunctionAssociations"]),
+                "unmanaged static restrictions")
     expected = [static_behavior(default)] if enabled else []
     if len(current) != len(expected):
         return expected
     if not expected:
         return None
     actual = current[0]
-    require(not any(actual.get(k, {}).get("Quantity") for k in
-                    ["TrustedKeyGroups", "TrustedSigners", "LambdaFunctionAssociations"]),
-            "unmanaged static restrictions")
     for key, value in expected[0].items():
         if key == "AllowedMethods":
             methods = actual.get(key, {})
@@ -153,7 +157,7 @@ def main():
         except Exception as exc:
             # AWS 요청과 오류 본문에 원본 전용 헤더가 포함될 수 있다.
             reason = getattr(exc, "response", {}).get("Error", {}).get("Code", type(exc).__name__)
-            if isinstance(exc, ValueError) and type(exc) is ValueError:
+            if type(exc) is ValueError:
                 reason = str(exc)[:80]
             failures.append((domain, reason))
     if failures:
