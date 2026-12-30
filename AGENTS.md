@@ -39,7 +39,7 @@ Square-KR의 OCI OKE 클러스터를 ArgoCD App-of-Apps로 운영하는 GitOps �
 | OKE 버전이나 노드 이미지 | [OKE 업그레이드 런북](docs/runbooks/oke-upgrade.md)을 따르고 README "현재 구성"을 고친다 |
 | 워커 노드 교체 | 새 노드의 부트 볼륨은 VPU 10이다. [워커 교체](docs/runbooks/oke-upgrade.md#4-워커-교체) 단계대로 OCI CLI로 120으로 올린다 |
 | Envoy LB NSG 재생성 | `terraform output -raw envoy_lb_nsg_id`와 `terraform output -raw cloudfront_nsg_id` 값을 쉼표로 연결해 `networking/gateway/envoy.yaml`의 NSG 어노테이션에 넣는다 |
-| Envoy LB 재생성 | 공인 IP가 바뀔 수 있다. Cloudflare에서 운영 도구와 와일드카드의 A 레코드, DNS 전용 `origin-cf.sqr.kr`을 새 IP로 고친다. 공개 앱의 CNAME은 유지한다 |
+| Envoy LB 재생성 | 공인 IP가 바뀌면 [DNS 변경](docs/runbooks/new-cluster.md#5-dns-변경) 절차를 따른다 |
 | OKE NAT 공인 IP 변경 | [CloudFront 관리 권한](docs/runbooks/cloudfront.md#관리-권한과-원본-대역)의 출발지 제한을 갱신한다 |
 | CloudFront 원본 IP 대역 | [CloudFront 운영 런북](docs/runbooks/cloudfront.md#관리-권한과-원본-대역)에 따라 IPv4 목록을 갱신하고 Terraform plan과 apply를 수행한다 |
 | Cloudflare IP 대역 | `terraform/main.tf`의 `cloudflare_ipv4_cidrs`를 고치고 apply한다 |

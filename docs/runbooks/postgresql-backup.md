@@ -293,7 +293,7 @@ SELECT (SELECT count(*) FROM job_controls WHERE paused) AS paused_jobs,
      && echo '되돌리기 완료'
    ```
 
-   데이터가 맞으면 복원한 DB와 역할을 [폐기 기록](https://github.com/Square-KR/kube/pull/69)과 대조한다. 폐기가 확인된 DB와 전용 역할만 이 순서로 삭제한다.
+   데이터가 맞으면 서비스 제거 이슈나 PR에서 폐기 대상을 확인한다. DB와 전용 역할을 모두 삭제 대상으로 명시한 경우에만 DB를 먼저 지우고 역할을 지운다.
 
 5. 애플리케이션 DB마다 다음 방법 중 하나로 재개를 준비한다.
 
@@ -346,5 +346,5 @@ SELECT (SELECT count(*) FROM job_controls WHERE paused) AS paused_jobs,
 - [백업과 복구](../backup-and-recovery.md)
 - [시크릿 자동 재시작 실패, 노드 CPU 포화, 시스템 구성 정리 기록](../incidents/2026-11-19-gitops-drift-and-node-cpu.md)은 Datadog 호스트 Agent 이전과 볼륨 백업 정책 도입을 다룬다.
 - [PostgreSQL 볼륨 백업 복원 시험 기록](../incidents/2026-11-19-postgresql-restore-test.md)은 정기 백업을 별도 볼륨으로 복원해 검증한 작업을 다룬다.
-- [서비스 DB 하나를 되돌리는 절차 시험](../incidents/2026-12-25-postgresql-single-db-restore-test.md)은 실제 백업으로 서비스 DB 5개를 되돌린 작업을 다룬다.
+- [서비스 DB 하나를 되돌리는 절차 시험](../incidents/2026-12-25-postgresql-single-db-restore-test.md)은 실제 백업으로 서비스 DB를 되돌린 작업을 다룬다.
 - [모든 서비스 DB를 되돌리는 절차 시험](../incidents/2026-12-25-postgresql-full-restore-test.md)은 운영 데이터 디렉터리를 백업으로 바꾸고 되돌린 작업을 다룬다.

@@ -100,7 +100,7 @@ export AWS_SECRET_ACCESS_KEY=...
 
 Bastion과 Envoy LoadBalancer를 다시 만들면 공인 IP가 바뀔 수 있다.
 
-Envoy LoadBalancer의 공인 IP를 확인한다. Cloudflare에서 운영 도구와 와일드카드의 프록시 A 레코드, DNS 전용 `origin-cf.sqr.kr`의 A 레코드를 그 IP로 바꾼다. [CloudFront 배포](../cloudfront-migration.md)의 공개 CNAME과 ACM 검증 레코드는 유지한다.
+Envoy LoadBalancer의 공인 IP를 확인한다. Cloudflare에서 [현재 구성](../../README.md#현재-구성)의 Envoy LB DNS 행에 지정한 A 레코드 두 개를 그 IP로 바꾼다. [CloudFront 배포](../cloudfront-migration.md)의 공개 CNAME과 ACM 검증 레코드는 유지한다.
 
 ## 검증
 
