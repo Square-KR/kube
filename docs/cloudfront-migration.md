@@ -13,7 +13,7 @@
 
 각 배포는 웹 ACL과 CloudFront 함수를 하나씩 사용한다. 배포 A의 세 호스트는 IP별 요청 제한과 [Free 정액제](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/flat-rate-pricing-plan.html) 사용량을 공유한다. 배포 B의 사용량과 제한은 독립적이다.
 
-[ArgoCD](../networking/gateway/argocd-httproute.yaml)와 [GARM 웹훅](../system/garm/webhook.yaml)은 Cloudflare 프록시를 사용한다. [GARM의 내부 프록시](../system/garm/proxy.yaml)는 CI 서브넷에서만 접근할 수 있다. 세 호스트 모두 CloudFront 배포 별칭에서 제외한다.
+[ArgoCD](../networking/gateway/argocd-httproute.yaml)는 Cloudflare 프록시를 사용한다.
 
 ## 프로젝트별 설정
 

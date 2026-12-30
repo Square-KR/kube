@@ -14,7 +14,6 @@
 | [PostgreSQL 설치 런북](runbooks/postgresql-install.md) | how-to | PostgreSQL 설치, 튜닝, 관리자 역할, Datadog DBM 역할, Tailscale, Datadog 호스트 Agent |
 | [서비스 DB 추가 런북](runbooks/postgresql-service-db.md) | how-to | 서비스 역할과 DB 생성, SSM, Datadog 설정 |
 | [PostgreSQL 백업과 복원 런북](runbooks/postgresql-backup.md) | how-to | 백업 내용 검증, 논리 백업, 운영 볼륨 복원 |
-| [GitHub Actions 러너 운영과 복구](runbooks/garm.md) | how-to | HNU 작업 배정, GARM 스팟 확장 중단과 재개, 컨트롤러 복구 |
 | [OKE 업그레이드 런북](runbooks/oke-upgrade.md) | how-to | OKE 제어 플레인과 워커 업그레이드 |
 | [서비스 제거 런북](runbooks/remove-service.md) | how-to | 서비스 환경 하나와 남은 리소스, 외부 자원 삭제 |
 | [backlog](backlog.md) | reference | 남은 일 |
@@ -39,7 +38,7 @@
 
 ## 작성 규칙
 
-문서, PR 본문, 커밋 메시지는 pstack 플러그인의 technical-writing 스킬과 unslop 스킬을 따른다. 이 절이나 템플릿이 두 스킬과 충돌하면 스킬을 따른다. 스킬 파일은 저장소 밖의 플러그인 캐시에 있어 링크할 수 없다. 그래서 핵심 규칙을 아래 절에 한국어로 적는다.
+문서, PR 본문, 커밋 메시지에 아래 규칙을 적용한다.
 
 ### 문장
 

@@ -1,6 +1,6 @@
 # OKE 업그레이드
 
-마지막 검증일은 2026-11-19이고, 검증한 작업은 제어 플레인 `v1.36.4 → v1.37.1` 업그레이드와 Envoy 프록시 2개 구성에서 워커 2대 교체다. [제어 플레인 업그레이드와 워커 이미지 변경](#3-제어-플레인-업그레이드와-워커-이미지-변경) 단계의 버전과 이미지 동시 변경을 여러 minor에 걸쳐 반복하는 경우는 미검증이다.
+마지막 검증일은 2026-11-19다. 검증 범위는 제어 플레인 `v1.36.4`에서 `v1.37.1`로의 업그레이드와 Envoy 프록시 2개 구성에서 워커 2대 교체다. [제어 플레인 업그레이드와 워커 이미지 변경](#3-제어-플레인-업그레이드와-워커-이미지-변경) 단계의 버전과 이미지 동시 변경을 여러 minor에 걸쳐 반복하는 경우는 미검증이다.
 
 ## 목적과 범위
 
@@ -77,17 +77,11 @@ node pool 설정 변경은 새로 만드는 노드에만 적용된다. 기존 �
      --is-decrement-size false --force   # 마지막 기존 노드는 true
    ```
 
-4. `main.tf`의 `size`를 2로 되돌린다. plan이 "No changes"인지 확인한다.
-5. OCI는 새 노드의 부트 볼륨을 VPU 10으로 만든다. node pool에는 VPU 설정이 없으므로 OCI CLI로 120으로 올린다. 볼륨은 연결된 상태로 바뀐다.
+4. `main.tf`의 `size`를 2로 되돌린다. `terraform plan`에서 `No changes`를 확인한다.
+5. OCI 콘솔에서 새 워커에 연결한 부트 볼륨의 OCID와 VPU를 확인한다. VPU가 120이 아닌 볼륨의 OCID로 다음 명령을 실행하고 결과가 120인지 확인한다.
 
    ```bash
-   C=$(sed -n 's/^compartment_id *= *"\(.*\)"/\1/p' terraform.tfvars)
-   oci bv boot-volume list --profile k8s-tf --compartment-id "$C" --availability-domain "kNcC:AP-SEOUL-1-AD-1" --all \
-     --query 'data[?"lifecycle-state"==`"AVAILABLE"` && "vpus-per-gb"!=`120`].id' --raw-output \
-     | python3 -c 'import json,sys; print("\n".join(json.load(sys.stdin)))' \
-     | while read -r BV; do
-         oci bv boot-volume update --profile k8s-tf --boot-volume-id "$BV" --vpus-per-gb 120 --force --wait-for-state AVAILABLE
-       done
+   oci bv boot-volume update --profile k8s-tf --boot-volume-id "<boot-volume-ocid>" --vpus-per-gb 120 --wait-for-state AVAILABLE
    ```
 
 6. Datadog 모니터 "호스트 또는 Agent 통신 중단"과 "노드 NotReady"에서 삭제한 노드의 그룹을 Resolve한다. 삭제한 노드는 두 모니터에 Alert 그룹 또는 Warn 그룹으로 남는다.

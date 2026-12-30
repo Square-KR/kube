@@ -2,6 +2,21 @@
 
 OCI OKE와 ArgoCD App-of-Apps로 운영하는 Kubernetes GitOps 저장소다. 저장소 규칙은 [AGENTS.md](AGENTS.md), 문서 목록과 템플릿은 [문서 안내](docs/README.md)에 있다.
 
+## 아키텍처
+
+```mermaid
+flowchart LR
+    Public[공개 웹과 API] --> CF[CloudFront와 AWS WAF]
+    Admin[운영 도구] --> Proxy[Cloudflare 프록시]
+    CF -->|8443| LB[OCI Load Balancer]
+    Proxy -->|80과 443| LB
+    LB --> Envoy[OKE Envoy Gateway]
+    Envoy --> Apps[서비스와 운영 도구]
+    Apps --> DB[Bastion PostgreSQL]
+    Git[Git] --> Argo[ArgoCD] --> Apps
+    SSM[AWS SSM] --> ESO[External Secrets] --> Apps
+```
+
 ## 현재 구성
 
 버전, 사양, 주소의 기준 문서다. 값이 바뀌면 이 표를 먼저 고친다.
@@ -19,10 +34,13 @@ OCI OKE와 ArgoCD App-of-Apps로 운영하는 Kubernetes GitOps 저장소다. �
 | PostgreSQL 백업 | Block Volume 백업 정책 `squarek8s-postgres-backup`. 매일 03:00 KST에 증분 백업하고 7일 보존한다. 일요일 백업은 4주 보존한다. 최신 백업이 30시간을 넘거나 점검이 끊기면 Datadog이 이메일로 알린다 |
 | PostgreSQL 덤프 | 매시간 역할과 모든 서비스 DB를 비공개 버킷 `squarek8s-postgres-dumps`에 올리고 30일 보존한다. 3시간 동안 성공이 없으면 Datadog이 이메일로 알린다 |
 | 인그레스 | Envoy Gateway 프록시 2개(노드별 1개), OCI Flexible Load Balancer 10~100 Mbps, Cloudflare 전용 80과 443, CloudFront 원본 전용 8443 |
-| 도메인 | [CloudFront](docs/cloudfront-migration.md)에서 `sqr.kr`, `domain-api.sqr.kr`, `potato-api-prod.sqr.kr`, `mllm.kr` 처리. Cloudflare 프록시에서 `argocd.sqr.kr`, `garm.sqr.kr` 처리 |
+| 도메인 | [CloudFront](docs/cloudfront-migration.md)에서 `sqr.kr`, `domain-api.sqr.kr`, `potato-api-prod.sqr.kr`, `mllm.kr` 처리. Cloudflare 프록시에서 `argocd.sqr.kr` 처리 |
 | 엣지 정책 | [CloudFront 정책](docs/cloudfront-migration.md#프로젝트별-설정), ACK WAFv2 `1.11.0`, `cloudfront` 네임스페이스. [`cloudfront-policy` CronJob](docs/runbooks/cloudfront.md)이 2분마다 캐시와 함수를 확인한다 |
 | 모니터링 | Datadog `us5.datadoghq.com`. 클러스터 Agent(APM, 컨테이너 로그, OTEL)와 DB 호스트 Agent(호스트 지표, PostgreSQL DBM) |
 | 원격 DB 관리 | Tailscale subnet router `10.20.0.0/16` |
+| GitHub Actions 검사 | HNU 리눅스 서버의 러너 1개. `square-ci` 라벨, `github-runner` 계정 |
+| GitHub Actions 배포 | 같은 서버의 전용 러너 1개. `square-deploy` 그룹, `github-deploy` 계정. 검사 계정과 Rootless Docker 소켓을 분리한다 |
+| 배포 그룹 허용 범위 | `domain-backend`의 `main`에 있는 `deploy.yml`, `domain-frontend`의 `main`에 있는 `verify.yml` |
 | Terraform state | OCI Object Storage 원격 backend |
 | 서비스 | `projects/*/*/values.yaml` 파일마다 Application `{service}-{env}`가 하나씩 있다 |
 
@@ -38,8 +56,8 @@ OCI OKE와 ArgoCD App-of-Apps로 운영하는 Kubernetes GitOps 저장소다. �
 | 포트 | `5432` |
 | 접근 범위 | OKE 워커 서브넷 `10.20.1.0/24`, Tailscale `100.64.0.0/10` |
 | 인증 | TLS와 SCRAM-SHA-256 |
-| 애플리케이션 DB | `square_notification`, `honami`, `potato_diary`, `domain_prod`, `garm`. `garm`은 `PUBLIC` 접속을 막는다 |
-| 애플리케이션 역할 | `notification_backend`, `honami`, `potato_diary`, `domain_backend`, `garm`. 각 역할이 자기 DB를 소유한다 |
+| 애플리케이션 DB | `square_notification`, `honami`, `potato_diary`, `domain_prod` |
+| 애플리케이션 역할 | `notification_backend`, `honami`, `potato_diary`, `domain_backend`. 각 역할이 자기 DB를 소유한다. |
 | 모니터링 역할 | `square_datadog`. `pg_monitor` 역할을 가지고 superuser가 아니다 |
 | 원격 관리자 역할 | `square_admin`. superuser이고 비밀번호는 로컬 macOS 키체인 `squarek8s-postgresql`에 있다 |
 | 자동 보안 업데이트 | `unattended-upgrades`, 매주 월요일 04:00 KST. `apt-daily-upgrade.timer` drop-in으로 설정한다 |

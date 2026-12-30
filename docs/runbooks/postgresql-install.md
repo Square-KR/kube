@@ -4,11 +4,11 @@
 
 ## 목적과 범위
 
-Bastion 인스턴스(`10.20.0.45`)에 PostgreSQL을 설치하고 역할, 서비스 DB, Tailscale, Datadog 호스트 Agent, 볼륨 백업 점검, 매시간 덤프를 구성한다. 인스턴스를 의도적으로 재생성하면 이 문서의 절차를 처음부터 다시 수행한다.
+Bastion 인스턴스(`10.20.0.45`)에 PostgreSQL을 설치하고 역할, 서비스 DB, Tailscale, Datadog 호스트 Agent, 볼륨 백업 점검, 매시간 덤프를 구성한다.
 
 ## 사전 조건
 
-- `terraform apply`로 Bastion 인스턴스와 빈 데이터 볼륨이 연결된 상태
+- `terraform apply`로 Bastion 인스턴스에 빈 데이터 볼륨을 연결한 상태
 - `~/.ssh/squarek8s` SSH 키, 저장소 루트의 `terraform` 출력 조회 권한
 - [Datadog 호스트 Agent](#9-datadog-호스트-agent) 단계에 쓸 클러스터 `kubectl` 접근과 AWS SSM 조회 권한
 
@@ -21,7 +21,7 @@ ssh -i ~/.ssh/squarek8s ubuntu@$(cd terraform && terraform output -raw bastion_p
 lsblk -o NAME,SIZE,FSTYPE,MOUNTPOINTS
 ```
 
-다음 포맷 명령은 볼륨의 데이터를 지운다. 새로 연결한 빈 50 GB 볼륨이 `/dev/sdb`인지 `lsblk`로 확인한 경우에만 실행한다.
+기존 데이터 볼륨은 포맷하지 않는다. `lsblk`로 `/dev/sdb`가 새 빈 데이터 볼륨인지 확인한 뒤 아래 명령을 실행한다.
 
 ```bash
 sudo mkfs.ext4 -L pgdata -m 0 /dev/sdb
@@ -217,11 +217,11 @@ CREATE ROLE square_admin LOGIN SUPERUSER;
 security add-generic-password -a square_admin -s squarek8s-postgresql -w
 ```
 
-다음 단계로 넘어가기 전에 [서비스 DB 추가 런북](postgresql-service-db.md)으로 서비스 DB와 역할을 하나 이상 만든다. 이때 그 런북의 3단계와 4단계는 건너뛴다. 두 단계의 일은 아래 7단계와 9단계에서 한다. [Datadog DBM 역할](#7-datadog-dbm-역할) 단계와 [Datadog 호스트 Agent](#9-datadog-호스트-agent) 단계에 서비스 DB가 필요하다.
+[서비스 DB 추가 런북](postgresql-service-db.md)의 1단계와 2단계를 따라 배포 대상 서비스의 DB, 역할, SSM 값을 모두 준비한다. 기존 DB와 역할은 유지한다.
 
 ### 7. Datadog DBM 역할
 
-모니터링 역할은 한 번만 만든다. 모니터링할 DB마다 접속해 `datadog` 스키마, 권한, 실행 계획 수집 함수를 만든다. 대상 DB는 `garm`을 뺀 [README의 애플리케이션 DB](../../README.md#postgresql-적용-구성)와 `postgres`다.
+모니터링 역할은 한 번만 만든다. 모니터링할 DB마다 접속해 `datadog` 스키마, 권한, 실행 계획 수집 함수를 만든다. 대상 DB는 [README의 애플리케이션 DB](../../README.md#postgresql-적용-구성)와 `postgres`다.
 
 `CREATE ROLE`과 `\password`는 첫 DB에서만 실행한다. `postgres` DB에서는 `pg_stat_statements` 확장 생성을 건너뛸 수 있다.
 
@@ -283,7 +283,7 @@ Tailscale 관리 콘솔에서 장치의 `10.20.0.0/16` route를 승인한다. �
 
 이 인스턴스의 Agent가 호스트 지표(CPU, 메모리, swap, `/var/lib/postgresql` 디스크)와 PostgreSQL 지표, DBM을 모두 수집한다. Datadog는 자체 호스팅 DB를 DB 호스트의 Agent로 모니터링하도록 안내한다. 호스트 이름은 `squarek8s-postgresql`이다.
 
-다음 명령은 노트북의 저장소 루트에서 실행한다. API key는 화면에 출력하지 않고 클러스터 Secret에서 SSH 표준입력으로 넘긴다.
+GitOps 부트스트랩을 마치고 `datadog` 네임스페이스의 `datadog-secret`이 준비되면 다음 명령을 노트북의 저장소 루트에서 실행한다. API key는 화면에 출력하지 않고 클러스터 Secret에서 SSH 표준입력으로 넘긴다.
 
 ```bash
 kubectl -n datadog get secret datadog-secret -o jsonpath='{.data.api-key}' | base64 -d \
@@ -308,7 +308,7 @@ sudo systemctl restart datadog-agent
 sudo datadog-agent status | grep -E 'hostname:|API Key|\[(OK|ERROR)\]'
 ```
 
-postgres 체크를 설정한다. 비밀번호는 화면에 출력하지 않고 SSM에서 SSH 표준입력으로 넘긴다. 비밀번호에 `"`나 `\`가 있으면 YAML 문자열에 맞게 이스케이프한다. `include`는 모니터링할 서비스 DB 목록과 같아야 한다. `square_datadog`이 접속할 수 없는 `garm`은 `ignore_databases`에 넣는다. 넣지 않으면 Agent가 `garm`의 쿼리를 볼 때마다 접속을 시도하고 거부당한다. 대신 `garm`의 크기와 접속 수 지표도 들어오지 않는다. `ignore_databases`는 기본값을 대체하므로 템플릿 DB도 함께 적는다. `dbname`에는 `pg_stat_statements` 확장이 있는 DB를 둔다.
+postgres 체크를 설정한다. 비밀번호는 화면에 출력하지 않고 SSM에서 SSH 표준입력으로 넘긴다. 비밀번호에 `"`나 `\`가 있으면 YAML 문자열에 맞게 이스케이프한다. `include`는 모니터링할 서비스 DB 목록과 같아야 한다. `dbname`에는 `pg_stat_statements` 확장이 있는 DB를 둔다.
 
 ```bash
 aws ssm get-parameter --name /infrastructure/datadog/postgresql-password --with-decryption \
@@ -331,10 +331,6 @@ instances:
         - honami$
         - potato_diary$
         - domain_prod$
-    ignore_databases:
-      - template0
-      - template1
-      - garm
     ssl: require
     dbm: true
     relations:
@@ -478,8 +474,8 @@ sudo -u postgres psql -Atqc "SHOW shared_buffers; SHOW effective_cache_size; SHO
 
 ```bash
 kubectl get applications -n argocd
-kubectl get rollout,pods -n dev
-kubectl logs -n dev -l app=notification-backend --tail=100
+kubectl get rollout,pods -n prod
+kubectl logs -n prod -l app.kubernetes.io/instance=notification-backend --tail=100
 ```
 
 노트북에서 Tailscale 경로를 확인한다.
