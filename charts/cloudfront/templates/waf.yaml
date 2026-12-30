@@ -1,0 +1,53 @@
+{{- range $domain, $group := include "edge.policies" . | fromJson }}
+{{- $name := printf "squarek8s-%s" (replace "." "-" $domain) }}
+{{- $profile := get $.Values.wafProfiles $group.profile }}
+---
+apiVersion: wafv2.services.k8s.aws/v1alpha1
+kind: WebACL
+metadata:
+  name: {{ $name }}
+  annotations:
+    services.k8s.aws/adoption-policy: adopt
+    services.k8s.aws/adoption-fields: {{ dict "id" $group.webACL "name" $name "scope" "CLOUDFRONT" | toJson | quote }}
+    services.k8s.aws/deletion-policy: retain
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  name: {{ $name }}
+  scope: CLOUDFRONT
+  defaultAction:
+    allow: {}
+  visibilityConfig:
+    cloudWatchMetricsEnabled: false
+    sampledRequestsEnabled: false
+    metricName: {{ $name }}
+  rules:
+    - name: RateLimit
+      priority: 0
+      action:
+        block: {}
+      statement:
+        rateBasedStatement:
+          aggregateKeyType: IP
+          evaluationWindowSec: 300
+          limit: {{ $profile.requestsPerFiveMinutes }}
+      visibilityConfig:
+        cloudWatchMetricsEnabled: false
+        sampledRequestsEnabled: false
+        metricName: RateLimit
+    {{- range $i, $entry := list (list "AmazonIpReputationList" $profile.ipReputation) (list "KnownBadInputsRuleSet" $profile.knownBadInputs) (list "CommonRuleSet" $profile.common) }}
+    {{- $rule := first $entry }}
+    {{- if not (has (last $entry) (list "count" "enforce")) }}{{ fail "expected count or enforce" }}{{ end }}
+    - name: {{ $rule }}
+      priority: {{ add1 $i }}
+      overrideAction:
+        {{ ternary "count" "none" (eq (last $entry) "count") }}: {}
+      statement:
+        managedRuleGroupStatement:
+          vendorName: AWS
+          name: AWSManagedRules{{ $rule }}
+      visibilityConfig:
+        cloudWatchMetricsEnabled: false
+        sampledRequestsEnabled: false
+        metricName: {{ $rule }}
+    {{- end }}
+{{- end }}

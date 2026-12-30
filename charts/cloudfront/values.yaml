@@ -1,0 +1,19 @@
+distributions:
+  sqr.kr:
+    webACL: fb6ee1ea-95ae-450c-9c26-5bc84cfe9354
+    hosts:
+      - domain-api.sqr.kr
+      - potato-api-prod.sqr.kr
+      - sqr.kr
+    id: E4AWK90P7CTV0
+  mllm.kr:
+    webACL: 4c49a3fb-54d1-404b-b2b5-6488c1874fa3
+    hosts:
+      - mllm.kr
+    id: E323IOKZN43VGL
+wafProfiles:
+  standard:
+    requestsPerFiveMinutes: 3000
+    ipReputation: enforce
+    knownBadInputs: enforce
+    common: count
