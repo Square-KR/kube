@@ -1,29 +1,29 @@
-# Bunny CDN 서비스 정책
+# Bunny CDN 서비스 전환
 
-[ArgoCD 설정](../../networking/bunny/application.yaml.disabled)은 기본 수집 대상에서 제외한다. `zones`의 기본값은 빈 맵이다. 이 상태에서는 차트가 리소스를 만들지 않는다.
+운영 절차는 미검증이다. [ArgoCD 설정](../../networking/bunny/application.yaml)의 `spec.source.helm.valuesObject.zones`에서 서비스별로 `hostnameStage`를 바꾼다. 각 단계에서 Git 변경을 ArgoCD로 동기화한다. 공개 DNS는 마지막 단계에서 한 호스트씩 바꾼다.
 
-## 서비스 등록
+## 원본 준비
 
-1. `bunny` 네임스페이스의 `ProviderConfig` 이름이 `bunny`인지 확인한다. 설치한 CDN CRD에 `origin.urlSecretRef`, `actions[].parameter2SecretRef`, `pullzoneRef`가 있어야 한다.
-2. AWS SSM에 원본 HTTPS 주소와 서비스별 인증 헤더 값을 SecureString으로 등록한다. 경로는 `/infrastructure/bunny/origin/url`과 `/infrastructure/bunny/origin/<project>/verify`다. 원본은 유효한 인증서와 호스트별 인증 정책을 갖춰야 한다. 운영 CloudFront 전용 포트와 키는 그대로 둔다.
-3. 격리된 원본에서 먼저 검증한다. 기존 서비스 설정의 `route.hostnames`와 `cloudfront` 정책을 입력으로 사용한다. 예시처럼 서비스 하나를 선택하고 호스트 연결을 끈다.
-4. 호스트 연결 전에는 기본 도메인이 차단되는지 확인한다. 리소스 생성 순서만으로 외부 설정 적용 완료를 보장할 수 없다.
-5. 격리된 실증용 호스트에서 위조 헤더 교체, TLS 검증 실패 시 차단, 캐시 우회와 Shield 적용을 확인한다. 익명 요청으로 정적 파일을 캐시한 뒤 같은 URL에 Cookie와 Authorization을 각각 보내 원본 도달 여부를 확인한다.
-6. 운영 DNS와 인증서 검증 계획을 승인한 다음에만 `attachHostname`을 켠다. 실제 ArgoCD 등록에는 설정 파일 이름을 `application.yaml`로 바꾸는 별도 변경이 필요하다.
+1. [공급자 설치](../bunny-platform/README.md) 절차에 따라 `bunny` 네임스페이스의 `ProviderConfig`와 CDN 공급자 상태를 확인한다. [Shield 요금표](https://bunny.net/shield/)에서 `Basic`의 요청 한도와 초과 비용을 확인한다.
+2. [Gateway](../../networking/gateway/gateway.yaml)의 서비스별 Bunny 리스너에서 공개 호스트의 인증서를 확인한다. Bunny가 [요청 Host와 같은 이름으로 TLS 인증서를 검증](https://bunny.net/docs/cdn/security/origin-tls#sni)하므로 원본용 A 레코드를 만들지 않는다.
+3. AWS SSM의 `/infrastructure/bunny/origin/url`에 HTTPS 원본 주소를 `SecureString`으로 등록한다. 호스트에는 새 LB의 IPv4 주소를 쓴다. 포트는 `9443`으로 지정하고 끝에 빗금을 붙이지 않는다. 이 주소를 공개 DNS, Git, 작업 로그에 남기지 않는다.
+4. `/infrastructure/bunny/origin/<project>/verify`에 서비스마다 다른 무작위 키를 `SecureString`으로 등록한다. 공백 없이 출력 가능한 ASCII 문자 32자 이상을 쓴다. Gateway가 같은 경로에서 키를 읽고 `X-Origin-Verify`를 검증한 뒤 앱에 전달하기 전에 제거하는지 확인한다.
 
-```yaml
-zones:
-  domain-frontend:
-    attachHostname: false
-```
+## 전환 순서
 
-## 기존 정책과의 차이
+1. `hostnameStage: "off"`로 시작한다. `ExternalSecret`의 `Ready`를 확인한다. Crossplane이 `pullzoneRef`를 해석한 뒤 `Pullzone`, `Edgerule`, `Shield`, `RatelimitRule`의 `Ready`와 `Synced`가 모두 `True`인지 확인한다. ArgoCD 동기화만으로 Bunny의 설정 적용 여부를 판단하지 않는다.
+2. 기본 `b-cdn.net` 주소로 보낸 요청이 원본에 도달하지 않는지 확인한다. `Shield`의 WAF가 차단 모드인지 확인한다. Pull Zone별로 IP당 5분에 3,000건을 허용하고 초과하면 5분간 제한하는지 확인한다.
+3. 대상 서비스의 `hostnameStage`를 `attach`로 바꾼다. `Hostname`의 외부 ID를 확인한다. 이 단계에서 공급자는 호스트만 생성하고 인증서를 변경하지 않는다.
+4. [Bunny DNS 검증 절차](https://bunny.net/docs/cdn/seamless-migration)에 따라 `requestExternalDnsCertificate`를 호출한다. 응답에 지정한 TXT 레코드를 추가한다. 기존 TXT 값은 보존한다. 공개 DNS에서 새 값을 확인한 뒤 `completeExternalDnsCertificate`를 호출한다. 인증서 발급과 `Hostname.status.atProvider.tlsEnabled`가 `true`인지 확인한다. 추가한 검증 값만 제거한다.
+5. `hostnameStage`를 `managed`로 바꾼다. `Hostname`의 `forceSsl`과 `tlsEnabled`가 모두 `true`인지 확인한다. 다음 갱신부터 Bunny가 HTTP 검증을 사용한다.
+6. DNS 변경 전에 `curl --connect-to`로 서비스 호스트를 Pull Zone 도메인에 연결한다. 공개 호스트의 TLS 인증서와 HTTP 리디렉션을 확인한다. 원본 인증 키와 원본 주소가 응답 헤더나 본문에 없는지 확인한다. 위조한 `CF-Connecting-IP`와 `X-Origin-Verify`를 Bunny가 교체하는지 확인한다. 격리한 원본에서 인증서 불일치와 잘못된 키를 각각 거부하는지 확인한다.
+7. 웹의 `/_next/static/*` 파일을 익명으로 두 번 요청해 캐시 적중을 확인한다. 같은 URL에 `Cookie`와 `Authorization`을 각각 추가해 원본 도달을 확인한다. 쿼리가 다른 요청과 동적 요청도 확인한다. API에서는 정적 파일 경로 차단과 나머지 요청의 캐시 우회를 확인한다.
+8. 기존 DNS 값을 보관한다. 검증한 서비스의 DNS 전용 CNAME을 Pull Zone 도메인으로 바꾼다. 루트 도메인에는 CNAME 평탄화를 적용한다. 외부에서 HTTPS와 서비스 응답을 다시 확인한다.
 
-- 서비스별 Pull Zone에서 IP당 5분에 3,000건을 허용한다. 여러 서비스의 요청을 합산하지 않는다.
-- 웹의 `/_next/static/*`에서만 캐시를 허용한다. 쿠키나 인증 헤더가 있으면 원본으로 전달한다. 캐시 키에 쿼리를 포함한다.
-- API는 캐시를 우회하고 정적 파일 경로를 차단한다. 차단 상태 코드는 CloudFront와 다를 수 있다.
-- `CF-Connecting-IP` 값은 Bunny의 방문자 IP 변수다. 공급자의 두 번째 액션 인수는 모두 Secret 참조이므로 ExternalSecret 템플릿이 이 변수도 함께 제공한다.
+## 복구
 
-## 중단과 정리
+오류가 발생하면 해당 호스트의 CNAME을 이전 값으로 복원한다. DNS 캐시가 만료되고 기존 경로로 요청이 돌아올 때까지 두 경로를 유지한다. `hostnameStage`를 `"off"`로 바꿔도 기존 호스트는 삭제되지 않는다. ArgoCD 자동 정리와 Crossplane의 외부 리소스 삭제 권한을 꺼 두었다.
 
-공개 트래픽을 기존 경로로 돌리고 새 요청이 없는지 확인한다. `zones`에서 항목을 제거해도 자동 정리되지 않는다. 외부 리소스의 삭제 권한을 관리 정책에서 제외했다. 실증이 끝나면 임시 리소스의 소유권을 확인하고 외부 호스트, 규칙, Shield, Pull Zone 순서로 정리한다. 마지막으로 해당 CR과 임시 Secret을 정리한다.
+## 로컬 검증
+
+저장소 루트에서 `python3 -B charts/bunny/tests/check.py`를 실행한다. `helm`과 `yq`가 필요하다.

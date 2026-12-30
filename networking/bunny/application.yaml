@@ -13,6 +13,16 @@ spec:
     targetRevision: HEAD
     path: charts/bunny
     helm:
+      valuesObject:
+        zones:
+          domain-frontend:
+            hostnameStage: "off"
+          domain-backend:
+            hostnameStage: "off"
+          potato-diary:
+            hostnameStage: "off"
+          honami:
+            hostnameStage: "off"
       fileParameters:
         - name: projects.domain-frontend
           path: ../../projects/domain-frontend/prod/values.yaml
@@ -25,10 +35,22 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: bunny
+  # Crossplane이 pullzoneRef를 해석한 뒤 숫자 ID를 채운다.
+  ignoreDifferences:
+    - group: cdn.upjet-bunnynet.m.upbound.io
+      kind: "*"
+      jsonPointers:
+        - /spec/forProvider/pullzone
   syncPolicy:
     automated:
       selfHeal: true
       prune: false
+    retry:
+      limit: 8
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 1m
     syncOptions:
       - ServerSideApply=true
       - SkipDryRunOnMissingResource=true
