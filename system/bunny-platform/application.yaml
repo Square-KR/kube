@@ -17,6 +17,10 @@ spec:
     helm:
       valuesObject:
         enabled: true
+        approvedRevisions:
+          provider-family-bunnynet:
+            name: provider-family-bunnynet-9e4dc56b49e4
+            version: v1.1.1-square.1
   destination:
     server: https://kubernetes.default.svc
     namespace: bunny

@@ -18,7 +18,7 @@ External Secrets Operator는 [기존 `ClusterExternalSecret`](../../system/exter
 1. 기존 GHCR 인증 정보로 `ghcr.io/square-kr/provider-family-bunnynet`과 `ghcr.io/square-kr/provider-bunnynet-cdn`의 `packageVersion` 태그를 받을 수 있는지 확인한다. 두 패키지의 런타임이 `linux/arm64`를 지원하는지 확인한다.
 2. `crossplane-system`의 Crossplane과 RBAC Manager가 준비됐는지 확인한다. `providers.pkg.crossplane.io`와 `deploymentruntimeconfigs.pkg.crossplane.io`의 `Established` 조건을 확인한다.
 3. `kubectl -n crossplane-system get externalsecret ghcr-pull-secret`으로 `Ready` 조건이 `True`인지 확인한다. `kubectl get providerrevisions.pkg.crossplane.io`로 두 리비전을 확인한다.
-4. `revisionActivationPolicy`가 `Manual`이므로 최초 설치에도 승인이 필요하다. 각 `Provider`의 `status.currentRevision`과 패키지 출처를 검토한다. 승인한 `ProviderRevision`의 실제 이름으로 `spec.desiredState`를 `Active`로 지정하는 Git 변경을 준비한다. Family와 CDN 순으로 활성화한다. 각 공급자를 활성화할 때마다 다음 조건을 모두 확인한 뒤 다음 단계로 넘어간다.
+4. `revisionActivationPolicy`가 `Manual`이므로 최초 설치에도 승인이 필요하다. 각 `Provider`의 `status.currentRevision`과 패키지 출처를 검토한다. `system/bunny-platform/application.yaml`의 `helm.valuesObject.approvedRevisions`에 공급자 이름을 키로 추가한다. `name`에는 실제 리비전 이름을, `version`에는 검토한 `packageVersion`을 적는다. ArgoCD는 Crossplane이 만든 리비전의 `spec.desiredState`만 `Active`로 설정한다. `provider-family-bunnynet`을 먼저 승인하고 검증한 뒤 별도 변경으로 `provider-bunnynet-cdn`을 추가한다. 각 공급자를 활성화할 때마다 다음 조건을 모두 확인한 뒤 다음 단계로 넘어간다.
    - 승인한 `ProviderRevision`의 `spec.desiredState`가 `Active`다.
    - `Provider`의 `Healthy` 조건과 해당 리비전의 `Deployment`의 `Available` 조건이 모두 `True`다.
    - 해당 CRD의 `Established` 조건이 `True`다. Family는 `providerconfigs.upjet-bunnynet.m.upbound.io`, CDN은 `pullzones.cdn.upjet-bunnynet.m.upbound.io`를 확인한다.
