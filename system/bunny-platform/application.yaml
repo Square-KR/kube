@@ -17,6 +17,7 @@ spec:
     helm:
       valuesObject:
         enabled: true
+        credentialsEnabled: true
         approvedRevisions:
           provider-family-bunnynet:
             name: provider-family-bunnynet-9e4dc56b49e4
