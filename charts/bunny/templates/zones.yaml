@@ -17,6 +17,7 @@
   {{- fail "only public Next.js assets may be cached" }}
 {{- end }}
 {{- $stage := $options.hostnameStage }}
+{{- $managed := eq $stage "managed" }}
 {{- if not (has $stage (list "off" "attach" "managed")) }}
   {{- fail (printf "%s: hostnameStage must be off, attach or managed" $project) }}
 {{- end }}
@@ -110,8 +111,12 @@ spec:
         matchType: MatchNone
         patterns:
           - "https://{{ $host }}/*"
-          # DNS로 사전 발급한 인증서도 갱신할 때는 HTTP 검증을 거친다.
+          {{- if $managed }}
+          # 호스트 차단 규칙이 forceSsl보다 먼저 실행되므로 리디렉션할 HTTP 요청을 허용한다.
+          - "http://{{ $host }}/*"
+          {{- else }}
           - "http://{{ $host }}/.well-known/acme-challenge/*"
+          {{- end }}
       {{- if eq $profile "api" }}
       - type: Url
         matchType: MatchAny
@@ -165,7 +170,6 @@ spec:
         matchType: MatchAny
         patterns: ["https://{{ $host }}/*"]
 {{ if ne $stage "off" }}
-{{- $managed := eq $stage "managed" }}
 {{ include "bunny.resource" (merge (dict "kind" "Hostname" "name" $zone "attachOnly" (not $managed)) $ctx) }}
     name: {{ $host | quote }}
     forceSsl: {{ $managed }}
