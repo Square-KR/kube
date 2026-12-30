@@ -62,6 +62,8 @@ OCI 서울의 [기존 LB](../networking/gateway/envoy.yaml)에 NSG 두 개를 �
 
 ## 프로젝트별 설정
 
+[정책 적용 기록](incidents/2026-12-30-cloudfront-policy.md)에 운영 검증 결과가 있다.
+
 각 프로젝트의 `projects/<서비스>/prod/values.yaml`에서 `cloudfront`를 선언한다. [중앙 Application](../networking/cloudfront/application.yaml)이 파일을 각각 읽고 [Helm chart](../charts/cloudfront/)가 배포 단위로 묶는다. 서비스별 Application은 공유 리소스를 수정하지 않는다.
 
 | 설정 | 범위와 동작 |
@@ -72,7 +74,7 @@ OCI 서울의 [기존 LB](../networking/gateway/envoy.yaml)에 NSG 두 개를 �
 | `security.blockedUserAgents` | 해당 호스트에서 대소문자 구분 없이 지정한 문자열을 포함하는 요청을 403으로 거부한다. 빈 배열이면 허용한다. 이 검사는 실제 크롤러의 신원을 증명하지 않는다 |
 | `security.wafProfile` | [공유 프로필](../charts/cloudfront/values.yaml)에서 하나를 고른다. 같은 배포의 호스트끼리 다르면 Helm 렌더링을 중단한다 |
 
-`wafProfiles`에서 `requestsPerFiveMinutes`는 한 배포에 들어오는 동일 IP의 요청을 합산한다. 관리형 그룹의 `enforce`는 AWS의 개별 규칙 동작을 따르고 `count`는 그룹의 차단 결과를 집계로 바꾼다. 지표와 샘플링은 꺼져 있다. [Free 요금제](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/flat-rate-pricing-plan.html)는 헤더에 따른 WAF 분기를 지원하지 않는다.
+`wafProfiles`에서 `requestsPerFiveMinutes`는 한 배포에 들어오는 동일 IP의 요청을 합산한다. 관리형 그룹의 `enforce`는 AWS의 개별 규칙 동작을 따르고 `count`는 그룹의 차단 결과를 집계로 바꾼다. 기본 `standard`는 일반 규칙 그룹을 집계만 한다. `strict`는 해당 그룹의 개별 차단 동작도 적용하므로 본문 크기 제한과 오탐을 점검한 뒤 선택한다. 지표와 샘플링은 꺼져 있다. [Free 요금제](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/flat-rate-pricing-plan.html)는 헤더에 따른 WAF 분기를 지원하지 않는다.
 
 정적 파일은 [UseOriginCacheControlHeaders-QueryStrings](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-managed-cache-policies.html)를 쓴다. 최소 TTL과 기본 TTL은 0초다. 원본의 캐시 지시를 최대 1년까지 반영한다. 호스트와 쿼리를 캐시 키로 구분하고 정적 요청에서만 쿠키와 인증 헤더를 제거한다. 공유 배포에 앱을 추가할 때는 경로가 다른 서비스의 응답을 캐싱하지 않는지 먼저 검증한다.
 
