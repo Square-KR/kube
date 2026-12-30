@@ -17,3 +17,8 @@ wafProfiles:
     ipReputation: enforce
     knownBadInputs: enforce
     common: count
+  strict:
+    requestsPerFiveMinutes: 3000
+    ipReputation: enforce
+    knownBadInputs: enforce
+    common: enforce

@@ -38,3 +38,14 @@ helm lint charts/cloudfront "${args[@]}"
 helm template cloudfront charts/cloudfront -n cloudfront "${args[@]}" > "$edge_work/rendered.yaml"
 kubeconform -schema-location "$edge_work/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" "${kubeconform_args[@]}" "$edge_work/rendered.yaml"
 yq -r 'select(.kind=="ConfigMap").data."policies.json"' "$edge_work/rendered.yaml" | python3 -B scripts/test-cloudfront.py
+
+# 호스트 하나의 프로필을 바꿔서 다른 서비스의 공유 웹 ACL까지 바꾸는 실수를 막는다.
+yq '.cloudfront.security.wafProfile="strict"' projects/domain-backend/prod/values.yaml > "$edge_work/api.yaml"
+yq '.cloudfront.security.wafProfile="standard"' projects/domain-frontend/prod/values.yaml > "$edge_work/web.yaml"
+if helm template cloudfront charts/cloudfront "${args[@]}" \
+    --set-file "projects.domain-backend=$edge_work/api.yaml" \
+    --set-file "projects.domain-frontend=$edge_work/web.yaml" > "$edge_work/conflict.log" 2>&1; then
+  echo "conflicting shared WAF profiles must be rejected" >&2
+  exit 1
+fi
+grep -q 'shared ACL profiles must match' "$edge_work/conflict.log"
