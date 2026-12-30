@@ -21,9 +21,17 @@ for item in helm["fileParameters"]:
 
 def render(stage=None):
     zones = helm["valuesObject"]["zones"]
-    values = helm["valuesObject"] if stage is None else {"zones": {project: {"hostnameStage": stage} for project in zones}}
+    values = helm["valuesObject"] if stage is None else {
+        "zones": {project: {**options, "hostnameStage": stage} for project, options in zones.items()}
+    }
     output = subprocess.check_output(command, input=json.dumps(values).encode())
-    return {(obj["kind"], obj["metadata"]["name"]): obj["spec"] for obj in yq("[.]", data=output)}
+    objects = yq("[.]", data=output)
+    for obj in objects:
+        if obj["kind"] == "Shield":
+            project = obj["metadata"]["name"].removeprefix("squarekr-")
+            assert obj["metadata"]["annotations"]["crossplane.io/external-name"] == str(zones[project]["pullzoneId"])
+            assert obj["spec"]["managementPolicies"] == ["Observe"]
+    return {(obj["kind"], obj["metadata"]["name"]): obj["spec"] for obj in objects}
 
 
 current = render()
@@ -46,7 +54,10 @@ for item in helm["fileParameters"]:
     assert origin["verifySsl"] and origin["forwardHostHeader"] and not origin["followRedirects"]
     assert origin["urlSecretRef"] == {"name": zone + "-origin", "key": "url"} and "url" not in origin
     assert not resources["Shield", zone]["forProvider"]["waf"]["logHeaders"]
-    assert re.fullmatch("[A-Za-z0-9 ]+", resources["RatelimitRule", zone]["forProvider"]["name"])
+    rule = resources["RatelimitRule", zone]["forProvider"]
+    assert re.fullmatch("[A-Za-z0-9 ]+", rule["name"])
+    assert rule["limit"] == {"counterKey": "IP", "interval": 10, "requests": 100}
+    assert rule["response"] == {"action": "RateLimit", "interval": 60}
     block = resources["Edgerule", zone + "-host"]["forProvider"]
     assert block["actions"] == [{"type": "BlockRequest"}]
     assert block["triggers"][0] == {
