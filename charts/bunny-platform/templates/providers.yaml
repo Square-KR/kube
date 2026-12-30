@@ -17,7 +17,7 @@ spec:
             - name: package-runtime
               resources:
                 requests:
-                  cpu: 50m
+                  cpu: 25m
                   memory: 128Mi
                 limits:
                   cpu: 500m
@@ -31,6 +31,8 @@ metadata:
 spec:
   package: ghcr.io/square-kr/{{ $name }}:{{ $.Values.packageVersion }}
   packagePullPolicy: IfNotPresent
+  packagePullSecrets:
+    - name: ghcr-pull-secret
   revisionActivationPolicy: Manual
   revisionHistoryLimit: 1
   # CDN 패키지가 별도 버전의 family 패키지를 설치하지 않도록 두 패키지를 Git에서 함께 관리한다.
