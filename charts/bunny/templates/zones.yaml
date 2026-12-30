@@ -48,7 +48,8 @@ spec:
         verify: >-
           {{ `{{- if regexMatch "^[[:graph:]]{32,}$" .verify -}}
           {{ .verify }}{{ else }}{{ .invalidOriginCredential }}{{ end }}` }}
-        viewerIP: "%{User.IP}"
+        # HCL이 %{User.IP}를 지시문으로 해석하지 않도록 %를 한 번 더 쓴다.
+        viewerIP: "%%{User.IP}"
   data:
     - secretKey: url
       remoteRef:
