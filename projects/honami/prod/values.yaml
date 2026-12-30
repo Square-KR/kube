@@ -19,6 +19,7 @@ route:
   sectionName: mllm-kr-https
   additionalSectionNames:
     - edge-mllm-kr-https
+    - bunny-honami-https
 
 cloudfront:
   cache:

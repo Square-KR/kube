@@ -14,6 +14,7 @@ route:
   sectionName: sqr-kr-wildcard-https
   additionalSectionNames:
     - edge-sqr-kr-wildcard-https
+    - bunny-potato-diary-https
 
 cloudfront:
   cache:
