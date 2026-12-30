@@ -15,6 +15,10 @@ OCI 인프라 생성부터 GitOps 부트스트랩과 DNS 변경까지 새 클러
   - `/infrastructure/ghcr/username`
   - `/infrastructure/ghcr/token`
   - `/infrastructure/cloudflare/api-token`
+  - `/infrastructure/cloudfront/sqr.kr/origin-key`
+  - `/infrastructure/cloudfront/mllm.kr/origin-key`
+  - `/infrastructure/cloudfront/controllers/waf`
+  - `/infrastructure/cloudfront/controllers/distribution`
   - `/infrastructure/datadog/api-key`
   - `/infrastructure/datadog/postgresql-password`
 
@@ -53,6 +57,8 @@ Envoy LoadBalancer NSG의 OCID가 틀리면 LoadBalancer가 해당 CDN 트래픽
 terraform output -raw envoy_lb_nsg_id
 terraform output -raw cloudfront_nsg_id
 ```
+
+OKE NAT 공인 IP가 바뀌면 [CloudFront 관리 권한](cloudfront.md#관리-권한과-원본-대역)의 출발지 제한을 갱신한다.
 
 ### 2. kubeconfig 생성
 

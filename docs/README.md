@@ -7,7 +7,8 @@
 | [README](../README.md) | reference | 현재 구성, PostgreSQL 적용 구성, 운영 접속 방법 |
 | [AGENTS.md](../AGENTS.md) | reference | 검사로 막을 수 없는 규칙, 운영 가드레일, Git 밖 작업이 따르는 변경 |
 | [백업과 복구](backup-and-recovery.md) | explanation | Terraform과 수동 구성의 경계, PostgreSQL 백업 정책, 패치 시간대 |
-| [공개 서비스의 CloudFront 전환 계획](cloudfront-migration.md) | explanation | 배포 분리, 원본 보호, 호스트별 검증과 복구 기준 |
+| [공개 서비스의 CloudFront 구성](cloudfront-migration.md) | explanation | 프로젝트별 캐시, 배포별 웹 ACL, 원본 인증과 관리 범위 |
+| [CloudFront 정책 변경과 복구](runbooks/cloudfront.md) | how-to | 프로젝트 설정 변경, AWS 반영 확인, 장애 복구와 권한 갱신 |
 | [새 클러스터 구축 런북](runbooks/new-cluster.md) | how-to | OCI 인프라 생성부터 GitOps 부트스트랩과 DNS 변경까지 |
 | [서비스 시크릿 등록 런북](runbooks/service-secrets.md) | how-to | `.env`를 SSM SecureString으로 올리기 |
 | [PostgreSQL 설치 런북](runbooks/postgresql-install.md) | how-to | PostgreSQL 설치, 튜닝, 관리자 역할, Datadog DBM 역할, Tailscale, Datadog 호스트 Agent |

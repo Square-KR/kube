@@ -9,21 +9,28 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "charts/cloudfront"))
 import reconcile as edge
 
-groups = json.load(sys.stdin)
-
 
 class PolicyTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.groups = json.load(sys.stdin)
+
     def setUp(self):
         self.domain = "sqr.kr"
-        self.group = deepcopy(groups[self.domain])
+        self.group = deepcopy(self.groups[self.domain])
         self.cfg = {
             "Aliases": {"Items": list(self.group["sites"])},
             "WebACLId": "example/" + self.group["webACL"],
             "DefaultCacheBehavior": {
-                "CachePolicyId": edge.DISABLED, "OriginRequestPolicyId": edge.ALL_VIEWER,
+                "CachePolicyId": edge.DISABLED,
+                "OriginRequestPolicyId": edge.ALL_VIEWER,
                 "TargetOriginId": "oke",
-                "FunctionAssociations": {"Items": [{"EventType": "viewer-request",
-                                                     "FunctionARN": "example/squarek8s-sqr-kr"}]},
+                "FunctionAssociations": {
+                    "Items": [{
+                        "EventType": "viewer-request",
+                        "FunctionARN": "example/squarek8s-sqr-kr",
+                    }],
+                },
             },
             "CacheBehaviors": {"Quantity": 0},
         }
@@ -45,9 +52,13 @@ class PolicyTest(unittest.TestCase):
         self.assertEqual(edge.plan(self.cfg, self.domain, self.group), [])
 
     def test_reject_unmanaged_or_unsafe_changes(self):
-        for change in ({"Aliases": {"Items": ["unknown"]}}, {"WebACLId": "other"},
-                       {"CacheBehaviors": {"Items": [{"PathPattern": "*"}]}}):
-            with self.assertRaises(ValueError):
+        changes = (
+            {"Aliases": {"Items": ["unknown"]}},
+            {"WebACLId": "other"},
+            {"CacheBehaviors": {"Items": [{"PathPattern": "*"}]}},
+        )
+        for change in changes:
+            with self.subTest(change=change), self.assertRaises(ValueError):
                 edge.plan({**self.cfg, **change}, self.domain, self.group)
         self.group["sites"]["domain-api.sqr.kr"]["cache"] = {"enabled": True, "paths": [edge.STATIC]}
         with self.assertRaises(ValueError):
@@ -55,6 +66,7 @@ class PolicyTest(unittest.TestCase):
 
     def test_viewer(self):
         sites = self.group["sites"]
+        sites["domain-api.sqr.kr"]["security"]["blockedUserAgents"] = []
         sites[self.domain]["security"]["blockedUserAgents"] = ["TestBot"]
         sites[self.domain]["cache"]["enabled"] = True
         script = edge.viewer_code(sites).decode() + """

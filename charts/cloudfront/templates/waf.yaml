@@ -34,20 +34,25 @@ spec:
         cloudWatchMetricsEnabled: false
         sampledRequestsEnabled: false
         metricName: RateLimit
-    {{- range $i, $entry := list (list "AmazonIpReputationList" $profile.ipReputation) (list "KnownBadInputsRuleSet" $profile.knownBadInputs) (list "CommonRuleSet" $profile.common) }}
-    {{- $rule := first $entry }}
-    {{- if not (has (last $entry) (list "count" "enforce")) }}{{ fail "expected count or enforce" }}{{ end }}
-    - name: {{ $rule }}
+    {{- $rules := list
+          (dict "name" "AmazonIpReputationList" "action" $profile.ipReputation)
+          (dict "name" "KnownBadInputsRuleSet" "action" $profile.knownBadInputs)
+          (dict "name" "CommonRuleSet" "action" $profile.common) }}
+    {{- range $i, $rule := $rules }}
+    {{- if not (has $rule.action (list "count" "enforce")) }}
+      {{- fail (printf "%s: %s expects count or enforce" $domain $rule.name) }}
+    {{- end }}
+    - name: {{ $rule.name }}
       priority: {{ add1 $i }}
       overrideAction:
-        {{ ternary "count" "none" (eq (last $entry) "count") }}: {}
+        {{ ternary "count" "none" (eq $rule.action "count") }}: {}
       statement:
         managedRuleGroupStatement:
           vendorName: AWS
-          name: AWSManagedRules{{ $rule }}
+          name: AWSManagedRules{{ $rule.name }}
       visibilityConfig:
         cloudWatchMetricsEnabled: false
         sampledRequestsEnabled: false
-        metricName: {{ $rule }}
+        metricName: {{ $rule.name }}
     {{- end }}
 {{- end }}
