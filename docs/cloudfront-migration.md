@@ -1,6 +1,6 @@
-# 공개 서비스의 CloudFront 구성
+# Bunny 전환 전 CloudFront 구성
 
-공개 웹과 API는 CloudFront와 AWS WAF를 거쳐 OCI 서울의 Envoy에 연결한다. Cloudflare는 권한 DNS와 인증서 발급을 위한 DNS 검증, 운영 도구 프록시를 맡는다. 설정을 변경하거나 장애에서 복구할 때는 [CloudFront 운영 런북](runbooks/cloudfront.md)을 따른다.
+이 문서는 이전 공개 경로와 보존 중인 AWS 설정을 설명한다. 현재 공개 웹과 API는 [Bunny](../README.md#현재-구성)를 거친다. CloudFront 배포와 AWS WAF는 남아 있지만 서비스 DNS가 이 배포를 가리키지 않는다. 기존 원본 A 레코드와 공인 LB를 폐기해 CloudFront가 원본에 연결할 수 없다. [보존 설정 관리](runbooks/cloudfront.md)에서 복구 조건을 확인할 수 있다.
 
 ## 배포와 호스트
 
@@ -50,16 +50,9 @@ CloudFront는 [경로에 따라 캐시 동작을 선택한다](https://docs.aws.
 
 ## 원본과 접근 제어
 
-[OCI LB](../networking/gateway/envoy.yaml) 한 대에 NSG 두 개를 연결한다. 두 경로가 대역폭과 장애 영향을 공유한다.
+이전에는 공개 호스트의 DNS 전용 CNAME이 CloudFront 배포를 가리켰다. CloudFront는 원본 전용 A 레코드로 LB를 찾고 [CloudFront 원본 IPv4](../terraform/cloudfront.tf)에서 8443으로 연결했다. 배포마다 다른 [원본 전용 헤더](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/add-origin-custom-headers.html)를 사용했다.
 
-| 포트 | 허용한 출발지 | 용도 |
-|---|---|---|
-| 80과 443 | Cloudflare IPv4 | 운영 도구와 공개 앱의 복구용 라우트 |
-| 8443 | [CloudFront 원본 IPv4](../terraform/cloudfront.tf) | `prod` 네임스페이스의 공개 앱 |
-
-공개 호스트는 배포를 가리키는 DNS 전용 CNAME을 사용한다. 루트 도메인은 [CNAME 평탄화](https://developers.cloudflare.com/dns/manage-dns-records/how-to/create-zone-apex/)를 사용한다. 원본용 DNS 전용 A 레코드 `origin-cf.sqr.kr`은 LB를 가리킨다. CloudFront가 HTTPS로 원래 `Host`를 전달하면 [Gateway](../networking/gateway/gateway.yaml)가 인증서와 라우트를 선택한다.
-
-다른 AWS 고객도 같은 원본 IP 대역을 쓴다. CloudFront는 배포별로 다른 [원본 전용 헤더](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/add-origin-custom-headers.html) `X-Origin-Verify`를 넣는다. [Envoy 인증 정책](../networking/gateway/cloudfront.yaml)이 SSM에서 가져온 키와 대조한 뒤 앱에 전달하기 전에 헤더를 제거한다.
+[Gateway](../networking/gateway/gateway.yaml)의 8443 리스너와 [인증 정책](../networking/gateway/cloudfront.yaml)은 남아 있다. [EnvoyProxy](../networking/gateway/envoy.yaml)가 관리하는 Service는 `ClusterIP`다. 현재 [공개 LB](../networking/gateway/envoy-bunny.yaml)에는 8443 리스너가 없다.
 
 ## 관리 경계
 
