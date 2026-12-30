@@ -19,6 +19,8 @@
 
 1. AWS 별칭과 [배포별 `hosts`](../../charts/cloudfront/values.yaml)가 같은지 확인한다. 기존 별칭과 DNS 레코드 유무, 프록시 상태, TTL을 기록한다. 배포의 ACM 인증서와 [Gateway](../../networking/gateway/gateway.yaml) 인증서가 새 호스트를 포함하는지 확인한다.
 2. `projects/<서비스>/prod/values.yaml`에 `route.hostnames`와 [정책](#정책-변경)을 적는다. `route.sectionName`은 복구용 443 리스너로 지정한다. `route.additionalSectionNames`에 같은 호스트의 8443 리스너를 넣는다. 새 8443 리스너는 [원본 인증 정책](../../networking/gateway/cloudfront.yaml)에서 해당 배포의 키로 보호한다.
+   - Bunny를 함께 운영하는 동안에는 호스트별로 9443 리스너도 추가한다. 443 인증서를 재사용하고 `cert-manager.io/ignore-tls-listeners`와 `route.additionalSectionNames`에 리스너 이름을 넣는다.
+   - SSM의 `/infrastructure/bunny/origin/<서비스>/verify`에 서비스별 키를 `SecureString`으로 등록한다. [Bunny 인증 정책](../../networking/gateway/bunny.yaml)에서 해당 리스너의 `X-Origin-Verify`를 검증하고 앱에 전달하기 전에 제거한다.
 3. [중앙 Application](../../networking/cloudfront/application.yaml)의 `fileParameters`에 서비스마다 `name`을 `projects.<서비스>`로, `path`를 `../../projects/<서비스>/prod/values.yaml`로 한 번만 등록한다. 같은 PR에서 배포의 `hosts`와 [호스트 목록](../cloudfront-migration.md#배포와-호스트), [현재 구성](../../README.md#현재-구성)을 갱신한다.
 4. [검사](#검사와-동기화)를 통과한 뒤 AWS 배포에 별칭을 추가한다. `Deployed`를 확인한 뒤 PR을 병합한다. ArgoCD에서 서비스와 `gateway`의 동기화를 확인한다. [검증](#검증)을 마칠 때까지 DNS를 유지한다.
 5. [전환 기록](../incidents/2026-12-30-cloudfront-cutover.md#검증)처럼 호스트 이름을 유지한 채 배포 주소로 직접 연결한다. 새 호스트와 기존 호스트의 HTTPS 응답과 443 복구 경로를 확인한다. 새 호스트만 해당 배포를 가리키는 DNS 전용 CNAME으로 전환한다. MX, TXT와 원본 A 레코드는 유지한다. 권한 DNS 응답과 외부 HTTPS 응답을 다시 확인한다.

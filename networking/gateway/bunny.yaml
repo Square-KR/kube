@@ -1,0 +1,159 @@
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: bunny-domain-frontend
+  namespace: infra
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  refreshInterval: 5m
+  secretStoreRef:
+    name: aws-ssm
+    kind: ClusterSecretStore
+  target:
+    name: bunny-domain-frontend
+  data:
+    - secretKey: primary
+      remoteRef:
+        key: /infrastructure/bunny/origin/domain-frontend/verify
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: bunny-domain-frontend
+  namespace: infra
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: http
+      sectionName: bunny-domain-frontend-https
+  apiKeyAuth:
+    credentialRefs:
+      - group: ""
+        kind: Secret
+        name: bunny-domain-frontend
+    extractFrom:
+      - headers:
+          - X-Origin-Verify
+    sanitize: true
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: bunny-domain-backend
+  namespace: infra
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  refreshInterval: 5m
+  secretStoreRef:
+    name: aws-ssm
+    kind: ClusterSecretStore
+  target:
+    name: bunny-domain-backend
+  data:
+    - secretKey: primary
+      remoteRef:
+        key: /infrastructure/bunny/origin/domain-backend/verify
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: bunny-domain-backend
+  namespace: infra
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: http
+      sectionName: bunny-domain-backend-https
+  apiKeyAuth:
+    credentialRefs:
+      - group: ""
+        kind: Secret
+        name: bunny-domain-backend
+    extractFrom:
+      - headers:
+          - X-Origin-Verify
+    sanitize: true
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: bunny-potato-diary
+  namespace: infra
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  refreshInterval: 5m
+  secretStoreRef:
+    name: aws-ssm
+    kind: ClusterSecretStore
+  target:
+    name: bunny-potato-diary
+  data:
+    - secretKey: primary
+      remoteRef:
+        key: /infrastructure/bunny/origin/potato-diary/verify
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: bunny-potato-diary
+  namespace: infra
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: http
+      sectionName: bunny-potato-diary-https
+  apiKeyAuth:
+    credentialRefs:
+      - group: ""
+        kind: Secret
+        name: bunny-potato-diary
+    extractFrom:
+      - headers:
+          - X-Origin-Verify
+    sanitize: true
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: bunny-honami
+  namespace: infra
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  refreshInterval: 5m
+  secretStoreRef:
+    name: aws-ssm
+    kind: ClusterSecretStore
+  target:
+    name: bunny-honami
+  data:
+    - secretKey: primary
+      remoteRef:
+        key: /infrastructure/bunny/origin/honami/verify
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: bunny-honami
+  namespace: infra
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: http
+      sectionName: bunny-honami-https
+  apiKeyAuth:
+    credentialRefs:
+      - group: ""
+        kind: Secret
+        name: bunny-honami
+    extractFrom:
+      - headers:
+          - X-Origin-Verify
+    sanitize: true

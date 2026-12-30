@@ -27,6 +27,7 @@ route:
   sectionName: sqr-kr-wildcard-https
   additionalSectionNames:
     - edge-sqr-kr-wildcard-https
+    - bunny-domain-backend-https
 
 cloudfront:
   cache:

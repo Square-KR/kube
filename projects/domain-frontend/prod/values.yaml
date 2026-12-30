@@ -17,6 +17,7 @@ route:
   sectionName: sqr-kr-apex-https
   additionalSectionNames:
     - edge-sqr-kr-apex-https
+    - bunny-domain-frontend-https
 
 cloudfront:
   cache:
