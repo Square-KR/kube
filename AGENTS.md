@@ -48,7 +48,7 @@ Square-KR의 OCI OKE 클러스터를 ArgoCD App-of-Apps로 운영하는 GitOps �
 | Gateway API 버전 | Envoy Gateway가 그 버전을 지원하는지 먼저 확인한다 |
 | ArgoCD 설정 | ArgoCD는 스스로를 관리하지 않는다. `bootstrap/argocd/values.yaml`을 고치고 `helm diff`로 확인한 뒤 `helmfile apply`를 실행한다 |
 | 서비스 DB 추가 | PostgreSQL 런북의 [서비스 DB 추가](docs/runbooks/postgresql-service-db.md) 절차를 따른다 |
-| Bastion 재생성 | [PostgreSQL 설치 런북](docs/runbooks/postgresql-install.md) 전체를 다시 수행한다. 공인 IP가 바뀔 수 있다 |
+| Bastion 재생성 | [PostgreSQL 준비](docs/runbooks/new-cluster.md#3-postgresql-준비)에서 데이터 상태에 맞는 절차를 따른다. 공인 IP가 바뀔 수 있다 |
 
 ## 자주 쓰는 명령
 

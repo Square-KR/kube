@@ -4,11 +4,11 @@
 
 ## 목적과 범위
 
-Bastion 인스턴스(`10.20.0.45`)에 PostgreSQL을 설치하고 역할, 서비스 DB, Tailscale, Datadog 호스트 Agent, 볼륨 백업 점검, 매시간 덤프를 구성한다. 새 인스턴스의 데이터 볼륨에 기존 데이터가 있으면 [기존 볼륨 보존](#기존-볼륨-보존)부터 시작한다.
+Bastion 인스턴스(`10.20.0.45`)에 PostgreSQL을 설치하고 역할, 서비스 DB, Tailscale, Datadog 호스트 Agent, 볼륨 백업 점검, 매시간 덤프를 구성한다.
 
 ## 사전 조건
 
-- `terraform apply`로 Bastion 인스턴스에 데이터 볼륨을 연결한 상태
+- `terraform apply`로 Bastion 인스턴스에 빈 데이터 볼륨을 연결한 상태
 - `~/.ssh/squarek8s` SSH 키, 저장소 루트의 `terraform` 출력 조회 권한
 - [Datadog 호스트 Agent](#9-datadog-호스트-agent) 단계에 쓸 클러스터 `kubectl` 접근과 AWS SSM 조회 권한
 
@@ -21,7 +21,7 @@ ssh -i ~/.ssh/squarek8s ubuntu@$(cd terraform && terraform output -raw bastion_p
 lsblk -o NAME,SIZE,FSTYPE,MOUNTPOINTS
 ```
 
-다음 포맷 명령은 볼륨의 데이터를 지운다. 새로 연결한 빈 50 GB 볼륨이 `/dev/sdb`인지 `lsblk`로 확인한 경우에만 실행한다.
+기존 데이터 볼륨은 포맷하지 않는다. `lsblk`로 `/dev/sdb`가 새 빈 데이터 볼륨인지 확인한 뒤 아래 명령을 실행한다.
 
 ```bash
 sudo mkfs.ext4 -L pgdata -m 0 /dev/sdb
@@ -31,12 +31,6 @@ echo "UUID=$PGDATA_UUID /var/lib/postgresql ext4 defaults,noatime 0 2" | sudo te
 sudo mount -a
 findmnt /var/lib/postgresql
 ```
-
-#### 기존 볼륨 보존
-
-새 호스트에서 기존 볼륨을 사용하는 절차는 미검증이다. [OCI 인프라 생성](new-cluster.md#1-oci-인프라-생성)에서 보존한 볼륨의 OCID와 파일시스템 UUID를 대조한다. 새 호스트의 `/etc/fstab`에 기존 파일시스템의 UUID로 마운트 항목을 추가한다. `/var/lib/postgresql`에 마운트하고 `findmnt /var/lib/postgresql`로 확인한다. 기존 파일시스템은 포맷하지 않는다.
-
-기동 전에 데이터 디렉터리의 메이저 버전과 일치하는 PostgreSQL 패키지와 보존한 `/etc/postgresql` 설정을 준비한다. 패키지 설치가 새 클러스터를 자동으로 만들거나 PostgreSQL을 먼저 기동하지 않도록 한다. 기존 역할과 DB를 유지한다. 3단계부터 5단계까지 확인하고 8단계로 Tailscale을 준비한다. 새 클러스터를 구축 중이면 [GitOps 부트스트랩](new-cluster.md#4-gitops-부트스트랩)으로 돌아간다. 기존 클러스터에서는 `datadog-secret`을 확인하고 9단계부터 진행한다.
 
 ### 2. PostgreSQL 설치와 체크섬
 
@@ -223,11 +217,11 @@ CREATE ROLE square_admin LOGIN SUPERUSER;
 security add-generic-password -a square_admin -s squarek8s-postgresql -w
 ```
 
-[서비스 DB 추가 런북](postgresql-service-db.md)의 1단계와 2단계를 따라 배포 대상 서비스의 DB, 역할, SSM 값을 모두 준비한다. 기존 DB와 역할은 다시 만들지 않는다. Datadog DBM 역할과 호스트 Agent는 이 런북의 7단계와 9단계에서 설정한다. DB와 SSM 값이 준비되면 7단계와 8단계를 수행한다.
+[서비스 DB 추가 런북](postgresql-service-db.md)의 1단계와 2단계를 따라 배포 대상 서비스의 DB, 역할, SSM 값을 모두 준비한다. 기존 DB와 역할은 유지한다.
 
 ### 7. Datadog DBM 역할
 
-모니터링 역할은 한 번만 만든다. 모니터링할 DB마다 접속해 `datadog` 스키마, 권한, 실행 계획 수집 함수를 만든다. 대상 DB는 `garm`을 뺀 [README의 애플리케이션 DB](../../README.md#postgresql-적용-구성)와 `postgres`다.
+모니터링 역할은 한 번만 만든다. 모니터링할 DB마다 접속해 `datadog` 스키마, 권한, 실행 계획 수집 함수를 만든다. 대상 DB는 [README의 애플리케이션 DB](../../README.md#postgresql-적용-구성)와 `postgres`다.
 
 `CREATE ROLE`과 `\password`는 첫 DB에서만 실행한다. `postgres` DB에서는 `pg_stat_statements` 확장 생성을 건너뛸 수 있다.
 

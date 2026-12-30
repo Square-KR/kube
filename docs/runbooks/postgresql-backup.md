@@ -126,17 +126,17 @@ sudo -u postgres psql -c 'CREATE DATABASE <db>_restore OWNER <role>' \
 
 DB 호스트와 볼륨을 모두 잃었을 때 매시간 덤프로 모든 DB를 복원한다. 덤프 이후의 쓰기는 되찾을 수 없다. 새 호스트에서 전체 덤프를 복원하는 절차는 미검증이다.
 
-1. 아직 클러스터를 부트스트랩하지 않았으면 DB 복원과 연결 확인까지 부트스트랩을 보류한다. 기존 클러스터가 있으면 [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)의 1단계대로 서비스 다섯 개를 모두 멈춘다. 서비스가 켜져 있으면 DB가 생기는 순간 연결해 지난 작업을 다시 실행한다.
+1. DB 접속을 확인할 때까지 부트스트랩을 보류한다. 기존 클러스터에서는 [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)의 1단계대로 서비스 앱을 모두 멈춘다.
 2. 새 호스트와 빈 볼륨이 없으면 `terraform plan`을 확인하고 apply해 만든다. 그다음 [PostgreSQL 설치 런북](postgresql-install.md)의 1단계부터 5단계까지 수행한다. 6단계는 다음 단계의 `globals.sql`이 대신한다. 서비스 DB를 미리 만들면 이름을 바꿀 수 없다.
-3. 같은 시각의 `globals.sql`과 [서비스 DB](../../README.md#postgresql-적용-구성) 다섯 개의 `<db>.dump`를 호스트로 보내고 역할을 만든다. `postgres` 역할이 이미 있다는 오류만 나와야 한다.
+3. 같은 시각의 `globals.sql`과 [모든 애플리케이션 DB와 보존 중인 DB](../../README.md#postgresql-적용-구성)의 `<db>.dump`를 호스트로 보내고 역할을 만든다. `postgres` 역할이 이미 있다는 오류만 나와야 한다.
 
    ```bash
    sudo -u postgres psql < globals.sql
    ```
 
-4. `globals.sql`에는 비밀번호가 없다. `sudo -u postgres psql`에서 역할마다 `\password <role>`로 SSM에 있는 기존 값을 넣는다. `square_admin`의 비밀번호는 macOS 키체인에 있다.
+4. `globals.sql`에는 비밀번호가 없다. `sudo -u postgres psql`에서 역할별로 `\password <role>`을 실행한다. 서비스 역할에는 SSM의 기존 값을 넣는다. `square_datadog`에는 SSM의 `/infrastructure/datadog/postgresql-password` 값을 넣는다. `square_admin`에는 macOS 키체인의 값을 넣는다.
 5. DB마다 위의 `pg_restore` 명령으로 `<db>_restore`를 만든다. 이어서 [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)의 4단계와 5단계를 수행한다.
-6. DB마다 [서비스별 재개 준비](#서비스별-재개-준비)를 `<db>_restore`에서 마친다. `_broken` DB가 없으므로 옮길 행은 없다.
+6. 운영 서비스의 `<db>_restore`에서 [서비스별 재개 준비](#서비스별-재개-준비)를 수행한다. 보존 DB는 이 단계를 건너뛴다. 이전 DB를 잃었으므로 `_broken` DB에서 옮길 행은 없다.
 7. DB마다 이름을 바꾼다.
 
    ```bash
@@ -144,7 +144,7 @@ DB 호스트와 볼륨을 모두 잃었을 때 매시간 덤프로 모든 DB를 
    ```
 
 8. 설치 런북의 7단계를 `postgres` DB에서만 수행하고 8단계로 Tailscale을 준비한다. 7단계의 `CREATE ROLE`, `\password`, `GRANT pg_monitor`는 건너뛴다. DB 접속, 역할과 SSM 설정을 확인한다.
-9. 호스트의 덤프 파일을 지운다. 새 클러스터는 [GitOps 부트스트랩](new-cluster.md#4-gitops-부트스트랩)으로 돌아간다. 기존 클러스터는 서비스를 하나씩 열고 readiness와 읽기, 쓰기를 확인한다. `datadog-secret`이 준비되면 설치 런북의 9단계부터 수행한다.
+9. 호스트의 덤프 파일을 지운다. 새 클러스터는 [GitOps 부트스트랩](new-cluster.md#4-gitops-부트스트랩)으로 이어간다. 기존 클러스터에서는 서비스를 하나씩 열고 readiness와 읽기, 쓰기를 확인한 뒤 설치 런북의 9단계부터 수행한다.
 
 ### 3. 서비스 DB 하나 되돌리기
 
@@ -152,7 +152,7 @@ DB 호스트와 볼륨을 모두 잃었을 때 매시간 덤프로 모든 DB를 
 
 서비스를 먼저 멈춘다. 네 서비스는 기동할 때 마이그레이션을 실행하고, `potato-diary`와 `domain-backend`는 DB에 저장된 예약 작업을 이어서 처리한다. 서비스를 켠 채 되돌리면 지금 쓰는 사진을 지우거나 이미 처리한 작업을 다시 실행한다.
 
-1. `projects/<service>/prod/values.yaml`에 `replicas: 0`을 커밋한다. 배포가 원인이면 `image.version`도 백업 시각 이전 값으로 되돌린다. `kubectl -n prod get pods -l app.kubernetes.io/instance=<service>`에 파드가 없는지 확인한다. 봇이 새 이미지를 커밋하지 않도록, 서비스를 다시 열 때까지 서비스 저장소에 머지하지 않는다. `garm`은 `system/garm/deployment.yaml`에 `replicas: 0`을 커밋하고 ArgoCD에서 `garm` 앱을 수동으로 sync한다.
+1. `projects/<service>/prod/values.yaml`에 `replicas: 0`을 커밋한다. 배포가 원인이면 `image.version`도 백업 시각 이전 값으로 되돌린다. `kubectl -n prod get pods -l app.kubernetes.io/instance=<service>`에 파드가 없는지 확인한다. 봇이 새 이미지를 커밋하지 않도록, 서비스를 다시 열 때까지 서비스 저장소에 머지하지 않는다.
 2. [백업 내용 검증](#1-백업-내용-검증)의 임시 인스턴스 기동까지 수행한다.
 3. 새 DB를 만들고 임시 인스턴스의 데이터를 바로 복원한다.
 
@@ -187,7 +187,7 @@ DB 호스트와 볼륨을 모두 잃었을 때 매시간 덤프로 모든 DB를 
    COMMIT;
    ```
 
-9. `replicas`를 원래 값으로 커밋한다. `garm`은 ArgoCD에서 다시 수동으로 sync한다. 서비스의 readiness와 읽기, 쓰기를 확인한다.
+9. `replicas`를 원래 값으로 커밋한다. 서비스의 readiness와 읽기, 쓰기를 확인한다.
 10. [백업 내용 검증](#1-백업-내용-검증)의 임시 인스턴스 정리와 시험 볼륨 삭제를 수행한다.
 
 막히면 상태를 보고 다음과 같이 이어간다.
@@ -208,7 +208,6 @@ DB 호스트와 볼륨을 모두 잃었을 때 매시간 덤프로 모든 DB를 
 | `domain_prod` | 아래 SQL로 모든 작업과 주문을 정지한다. 서비스를 연 뒤 결제사와 LETO의 기록을 대조한다. 그다음 `_broken` DB에서 켜져 있던 작업과 주문 유형을 `DELETE /admin/jobs/{jobName}/pause`와 `DELETE /admin/orders/controls/{orderType}/pause`로 하나씩 재개한다 |
 | `honami` | `replicas`를 1로만 되돌린다. 학교 계정 수집기가 프로세스 메모리에 상태를 둔다 |
 | `square_notification` | 없음. DB의 대기 건을 다시 보내는 작업이 없다 |
-| `garm` | 미검증. [러너 런북](garm.md#롤백)대로 같은 시점의 SSM 설정을 복원한다 |
 
 `potato_diary`에서 실행한다.
 
@@ -263,7 +262,7 @@ SELECT (SELECT count(*) FROM job_controls WHERE paused) AS paused_jobs,
 
 모든 서비스 DB를 볼륨 백업 시각으로 되돌린다. 운영 볼륨은 그대로 두고 데이터 디렉터리만 바꾼다. 이 절차를 수행한 기록과 걸린 시간은 [모든 서비스 DB를 되돌리는 절차 시험](../incidents/2026-12-25-postgresql-full-restore-test.md)에 있다. DB 하나만 문제이면 [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)를 따른다.
 
-1. [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)의 1단계대로 서비스 다섯 개를 모두 멈춘다. PostgreSQL이 켜지면 서비스가 1초 안에 쓰기 시작하므로, 하나라도 켜져 있으면 되돌릴 수 없는 쓰기가 생긴다.
+1. [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)의 1단계대로 서비스 앱을 모두 멈춘다. PostgreSQL이 켜지면 서비스가 1초 안에 쓰기 시작하므로, 하나라도 켜져 있으면 되돌릴 수 없는 쓰기가 생긴다.
 2. [백업 내용 검증](#1-백업-내용-검증)으로 백업을 임시 인스턴스에 띄워 확인한다. 검사에 쓴 `amcheck` 확장은 지운다. 임시 인스턴스만 멈추고 볼륨은 마운트해 둔다.
 
    ```bash
@@ -286,7 +285,7 @@ SELECT (SELECT count(*) FROM job_controls WHERE paused) AS paused_jobs,
      && echo '교체 완료'
    ```
 
-4. 서비스 DB 다섯 개의 행 수와 최근 행의 시각을 확인한다. 데이터가 맞지 않으면 이전 디렉터리로 되돌린다. 서비스를 연 뒤에는 되돌리지 않는다. 그 뒤의 쓰기가 사라지기 때문이다. 다른 백업을 시도할 때는 되돌린 다음 [백업 내용 검증](#1-백업-내용-검증)의 볼륨 마운트 해제와 시험 볼륨 삭제를 마치고 2단계부터 다시 한다.
+4. 모든 DB의 행 수와 최근 행의 시각을 확인한다. 데이터가 맞지 않으면 이전 디렉터리로 되돌린다. 서비스를 연 뒤에는 되돌리지 않는다. 그 뒤의 쓰기가 사라지기 때문이다. 다른 백업을 시도할 때는 되돌린 다음 [백업 내용 검증](#1-백업-내용-검증)의 볼륨 마운트 해제와 시험 볼륨 삭제를 마치고 2단계부터 다시 한다.
 
    ```bash
    cd /var/lib/postgresql/16 \
@@ -298,7 +297,7 @@ SELECT (SELECT count(*) FROM job_controls WHERE paused) AS paused_jobs,
      && echo '되돌리기 완료'
    ```
 
-5. DB마다 재개 준비를 마친다. DB마다 한 가지 방법만 따른다.
+5. 애플리케이션 DB마다 다음 방법 중 하나로 재개를 준비한다.
 
    - 볼륨 백업 시각의 데이터를 그대로 쓰면 [서비스별 재개 준비](#서비스별-재개-준비)를 운영의 `<db>`에서 마친다.
    - 더 최근 데이터가 필요하면 [논리 백업](#2-논리-백업)대로 3단계의 교체보다 먼저 만든 덤프를 받아 [서비스 DB 하나 되돌리기](#3-서비스-db-하나-되돌리기)의 3단계부터 8단계까지 수행한다. 재개 준비는 이름을 바꾸기 전에 `<db>_restore`에서 마친다.
