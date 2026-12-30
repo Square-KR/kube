@@ -40,6 +40,7 @@ for item in helm["fileParameters"]:
     assert current.get(("Hostname", zone)) == expected
     template = resources["ExternalSecret", zone + "-origin"]["target"]["template"]
     assert template["engineVersion"] == "v2"
+    assert template["data"]["viewerIP"] == "%%{User.IP}"
     assert not any(re.search(r"\bfail\b", t) for t in template["data"].values())
     origin = resources["Pullzone", zone]["forProvider"]["origin"]
     assert origin["verifySsl"] and origin["forwardHostHeader"] and not origin["followRedirects"]
