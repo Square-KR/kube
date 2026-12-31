@@ -43,7 +43,7 @@ Square-KR의 OCI OKE 클러스터를 ArgoCD App-of-Apps로 운영하는 GitOps �
 | Envoy LB 재생성 | [원본과 DNS 변경](docs/runbooks/new-cluster.md#5-원본과-dns-변경)에 따라 SSM의 공용 원본 주소와 ArgoCD의 프록시 A 레코드를 갱신한다. 공개 앱의 CNAME은 유지한다 |
 | Bunny 원본 IP 대역 | [원본 접근 대역 갱신](docs/runbooks/bunny-origin-nsg.md)에 따라 IPv4 목록을 갱신하고 Terraform plan과 apply를 수행한다 |
 | Cloudflare IP 대역 | `terraform/main.tf`의 `cloudflare_ipv4_cidrs`를 고치고 apply한다 |
-| 새 도메인 | [서비스 배포 규칙](projects/AGENTS.md)에 따라 Gateway 리스너와 라우트, 원본 인증을 확인한다. [Bunny 호스트 등록](charts/bunny/README.md)과 인증서 검증 후 DNS 전용 CNAME을 만든다. README "현재 구성"을 고친다 |
+| 새 도메인 | [서비스 배포 규칙](projects/AGENTS.md)에 따라 Gateway 리스너와 라우트, 원본 인증을 확인한다. [Bunny 호스트 등록](docs/runbooks/bunny.md#호스트-등록)과 인증서 검증 후 DNS 전용 CNAME을 만든다. README "현재 구성"을 고친다 |
 | Envoy Gateway 차트 버전 | ArgoCD는 `gateway.envoyproxy.io` CRD를 관리하지 않는다. 같은 버전의 CRD를 먼저 수동으로 적용한다 |
 | Gateway API 버전 | Envoy Gateway가 그 버전을 지원하는지 먼저 확인한다 |
 | ArgoCD 설정 | ArgoCD는 스스로를 관리하지 않는다. `bootstrap/argocd/values.yaml`을 고치고 `helm diff`로 확인한 뒤 `helmfile apply`를 실행한다 |

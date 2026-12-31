@@ -11,7 +11,7 @@
 3. `{service}/{env}/values.yaml`을 만든다.
 4. 새 도메인으로 외부에 노출하면 루트 [AGENTS.md](../AGENTS.md)의 "함께 바꿀 것" 표에서 새 도메인 행을 따른다. Gateway listener는 `projects/` 밖의 `networking/gateway/gateway.yaml`에 있다.
 
-공개 앱은 [Bunny 서비스 전환](../charts/bunny/README.md)을 따른다. `prod/values.yaml`에 호스트 하나와 `bunny.profile`을 지정한다. `web`은 공개 Next.js 정적 파일만 캐시한다. `api`는 정적 파일 경로를 차단하고 캐시를 우회한다. [Bunny 차트](../charts/bunny/templates/zones.yaml)도 이 정책을 읽는다. `route.additionalSectionNames`에 해당 호스트의 9443 리스너를 넣는다. 리스너는 443 인증서를 재사용하고 `cert-manager.io/ignore-tls-listeners`에 추가한다. [원본 인증 정책](../networking/gateway/bunny-origin-auth.yaml)과 [Bunny Application](../networking/bunny/application.yaml)의 `fileParameters`, `zones`를 함께 갱신한다.
+공개 앱은 [Bunny 서비스 전환](../docs/runbooks/bunny.md)을 따른다. `prod/values.yaml`에 호스트 하나와 `bunny.profile`을 지정한다. `web`은 공개 Next.js 정적 파일만 캐시한다. `api`는 정적 파일 경로를 차단하고 캐시를 우회한다. [Bunny 차트](../charts/bunny/templates/zones.yaml)도 이 정책을 읽는다. `route.additionalSectionNames`에 해당 호스트의 9443 리스너를 넣는다. 리스너는 443 인증서를 재사용하고 `cert-manager.io/ignore-tls-listeners`에 추가한다. [원본 인증 정책](../networking/gateway/bunny-origin-auth.yaml)과 [Bunny Application](../networking/bunny/application.yaml)의 `fileParameters`, `zones`를 함께 갱신한다.
 
 [라우트 검사](../scripts/check-bunny-routes.py)는 서비스별 호스트, 443과 9443 라우트, 원본 인증과 Bunny Application의 설정을 대조한다.
 

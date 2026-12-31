@@ -7,7 +7,10 @@
 | [README](../README.md) | reference | 현재 구성, PostgreSQL 적용 구성, 운영 접속 방법 |
 | [AGENTS.md](../AGENTS.md) | reference | 검사로 막을 수 없는 규칙, 운영 가드레일, Git 밖 작업이 따르는 변경 |
 | [백업과 복구](backup-and-recovery.md) | explanation | Terraform과 수동 구성의 경계, PostgreSQL 백업 정책, 패치 시간대 |
-| [Bunny CDN 서비스 전환](../charts/bunny/README.md) | how-to | 서비스별 원본 인증, 호스트 등록, 인증서와 DNS 전환 |
+| [Bunny CDN 차트](../charts/bunny/README.md) | reference | 서비스별 입력값과 로컬 검증 |
+| [Bunny 공급자 차트](../charts/bunny-platform/README.md) | reference | 공급자 입력값과 로컬 검증 |
+| [Bunny CDN 공급자 설치](runbooks/bunny-provider.md) | how-to | 공급자 설치, 리비전 승인, 버전 변경과 롤백 |
+| [Bunny CDN 서비스 전환](runbooks/bunny.md) | how-to | 서비스별 원본 인증, 호스트 등록, 인증서와 DNS 전환 |
 | [Bunny 원본 접근 대역 갱신](runbooks/bunny-origin-nsg.md) | how-to | Bunny IPv4 목록과 공개 LB의 NSG 갱신 |
 | [새 클러스터 구축 런북](runbooks/new-cluster.md) | how-to | OCI 인프라 생성부터 GitOps 부트스트랩과 DNS 변경까지 |
 | [서비스 시크릿 등록 런북](runbooks/service-secrets.md) | how-to | `.env`를 SSM SecureString으로 올리기 |

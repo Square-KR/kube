@@ -96,10 +96,10 @@ export AWS_SECRET_ACCESS_KEY=...
 
 공용 원본 주소를 바꾸면 모든 Pull Zone이 새 LB로 연결한다. 기존 LB를 해제하기 전에 새 경로를 검증한다. 재할당 가능성이 있는 이전 IP를 복구에 사용하지 않는다.
 
-1. [공급자 설치](../../charts/bunny-platform/README.md)에 따라 Crossplane 공급자와 `ProviderConfig` 상태를 확인한다. [`envoy-bunny` Service](../../networking/gateway/envoy-lb.yaml)의 NSG와 백엔드 상태를 확인한다. 각 9443 리스너에 인증서와 [서비스별 원본 인증](../../networking/gateway/bunny-origin-auth.yaml)이 있는지 확인한다.
-2. [원본 준비](../../charts/bunny/README.md#원본-준비)에 따라 새 LB의 HTTPS 주소를 SSM `/infrastructure/bunny/origin/url`에 반영한다. LB 주소가 같으면 이 단계는 건너뛴다. 주소를 Git이나 로그에 남기지 않는다.
+1. [공급자 설치](bunny-provider.md)에 따라 Crossplane 공급자와 `ProviderConfig` 상태를 확인한다. [`envoy-bunny` Service](../../networking/gateway/envoy-lb.yaml)의 NSG와 백엔드 상태를 확인한다. 각 9443 리스너에 인증서와 [서비스별 원본 인증](../../networking/gateway/bunny-origin-auth.yaml)이 있는지 확인한다.
+2. [원본 준비](bunny.md#원본-준비)에 따라 새 LB의 HTTPS 주소를 SSM `/infrastructure/bunny/origin/url`에 반영한다. LB 주소가 같으면 이 단계는 건너뛴다. 주소를 Git이나 로그에 남기지 않는다.
 3. Cloudflare에서 ArgoCD의 A 레코드를 프록시 상태로 유지한 채 새 LB에 연결한다. 공개 앱은 각 Bunny Pull Zone을 가리키는 DNS 전용 CNAME을 유지한다. 원본 IP를 공개하는 A 레코드를 만들지 않는다.
-4. `bunny` 네임스페이스의 `ExternalSecret`이 `Ready`인지 확인한다. `Pullzone`과 `Edgerule`의 `Ready`와 `Synced`가 모두 `True`인지 확인한다. [서비스별 검증](../../charts/bunny/README.md)을 마친 뒤 ArgoCD 프록시 경로도 확인한다.
+4. `bunny` 네임스페이스의 `ExternalSecret`이 `Ready`인지 확인한다. `Pullzone`과 `Edgerule`의 `Ready`와 `Synced`가 모두 `True`인지 확인한다. [서비스별 검증](bunny.md#검증)을 마친 뒤 ArgoCD 프록시 경로도 확인한다.
 
 ## 검증
 

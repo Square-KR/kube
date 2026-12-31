@@ -81,7 +81,7 @@ kubectl -n {env} get rollout,service,externalsecret,httproute -l app.kubernetes.
 
 [배포 정의 삭제](#1-배포-정의-삭제) PR을 병합했으면 Git 변경을 되돌린다. ArgoCD가 리소스를 복원했는지 확인한다. 비공개 서비스는 기존 접속 경로를 확인한다.
 
-공개 호스트는 [Bunny 경로](../../charts/bunny/README.md)에서 호스트 이름을 유지한 채 Pull Zone으로 직접 연결해 HTTPS 응답을 확인한다. 기록한 CNAME과 프록시 상태, TTL을 복원한다. 권한 DNS와 외부 HTTPS 응답을 확인한다.
+공개 호스트는 [Bunny 경로](bunny.md#호스트-등록)에서 호스트 이름을 유지한 채 Pull Zone으로 직접 연결해 HTTPS 응답을 확인한다. 기록한 CNAME과 프록시 상태, TTL을 복원한다. 권한 DNS와 외부 HTTPS 응답을 확인한다.
 
 ## 관련 문서
 

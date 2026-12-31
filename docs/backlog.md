@@ -4,11 +4,11 @@
 
 | 우선순위 | 항목 | 내용 | 출처 |
 |---|---|---|---|
-| 높음 | Bunny 오탐 확인 | 기존 로그에서 Google 로그인, WebP 업로드, 결제 알림의 실패 기록을 확인한다. 공유 IP의 차단 사례는 두 콜백의 `GET` 예외와 대조해 WAF, Pull Zone별 요청 제한, 원본 앱 중 원인을 구분한다. 직접 요청은 공개 호스트의 HTTPS 응답과 HTTP 리디렉션 확인으로 한정한다 | [Bunny 운영 상태 확인](../charts/bunny/README.md#운영-상태-확인) |
+| 높음 | Bunny 오탐 확인 | 기존 로그에서 Google 로그인, WebP 업로드, 결제 알림의 실패 기록을 확인한다. 공유 IP의 차단 사례는 두 콜백의 `GET` 예외와 대조해 WAF, Pull Zone별 요청 제한, 원본 앱 중 원인을 구분한다. 직접 요청은 공개 호스트의 HTTPS 응답과 HTTP 리디렉션 확인으로 한정한다 | [Bunny 운영 상태 확인](runbooks/bunny.md#운영-상태-확인) |
 | 높음 | Envoy 배포 여유 | 2026-12-31 기준 두 노드의 할당 가능 CPU는 각각 840m이고 요청량을 뺀 여유는 114m와 159m다. Envoy는 리비전별로 파드를 노드마다 분산해야 한다. 배포 전에 두 노드 각각에 새 파드 한 개분의 CPU 110m와 메모리 544Mi가 남는지 확인한다. 이전 파드가 종료되면 노드별 여유를 다시 계산한다 | [Envoy 배치 제약](../networking/gateway/envoy.yaml) |
 | 높음 | `BestEffort` 파드의 `requests` | 2026-12-31 기준 `kube-system` 밖에 ArgoCD의 `application-controller`, `repo-server`, Redis와 Datadog 노드 Agent 2개, Cluster Agent까지 6개가 남았다. 새 공급자와 기동 구간을 포함해 변경 후 7일간 Datadog에서 컨테이너별 CPU P95와 메모리 P99를 구한다. 배포 중 파드 배치별로 Envoy 여유를 확보할 수 있을 때만 요청량을 단계별로 적용한다. 단일 Redis는 임시 저장소를 쓰고 준비 상태 검사가 없어 교체 전에 캐시 재구성 중 ArgoCD 가용성을 먼저 검증한다 | [노드 CPU 포화 기록](incidents/2026-11-19-gitops-drift-and-node-cpu.md) |
-| 중간 | Bunny 호스트 등록 | 격리 환경에서 기존 Pull Zone ID와 `Shield`의 외부 ID를 대조한다. 호스트 연결 후 TLS 인증서를 발급하고 `managed` 전환 뒤 인증서와 HTTP 리디렉션을 확인한다. 새 Pull Zone 생성 절차는 별도로 검증한다 | [호스트 등록](../charts/bunny/README.md#호스트-등록) |
-| 중간 | Bunny 공급자 포크 | 원본 저장소와 포크의 변경점을 대조한다. 다음 리비전 승인 전에 두 공급자의 ARM64 이미지와 CRD 차이를 확인하고 격리 환경에서 기존 리소스의 동기화를 시험한다 | [공급자 설치](../charts/bunny-platform/README.md) |
+| 중간 | Bunny 호스트 등록 | 격리 환경에서 기존 Pull Zone ID와 `Shield`의 외부 ID를 대조한다. 호스트 연결 후 TLS 인증서를 발급하고 `managed` 전환 뒤 인증서와 HTTP 리디렉션을 확인한다. 새 Pull Zone 생성 절차는 별도로 검증한다 | [호스트 등록](runbooks/bunny.md#호스트-등록) |
+| 중간 | Bunny 공급자 포크 | 원본 저장소와 포크의 변경점을 대조한다. 다음 리비전 승인 전에 두 공급자의 ARM64 이미지와 CRD 차이를 확인하고 격리 환경에서 기존 리소스의 동기화를 시험한다 | [공급자 설치](runbooks/bunny-provider.md) |
 | 중간 | 덤프 만료 확인 | `squarek8s-postgres-dumps`의 30일 만료 규칙이 실제로 지우는지 확인하지 않았다. 2027-01-26 이후 가장 오래된 덤프가 30일 안팎인지 목록으로 확인한다 | [PostgreSQL 백업과 복원 런북](runbooks/postgresql-backup.md#2-논리-백업) |
 | 낮음 | 새 클러스터 구축 검증 | 격리 환경에서 DB 준비부터 GitOps 부트스트랩까지 시험하고 앱 동기화와 HTTPS 응답을 확인한다 | [새 클러스터 구축 런북](runbooks/new-cluster.md) |
 | 낮음 | PostgreSQL 볼륨을 잃은 경우의 복원 | [볼륨을 잃은 경우](runbooks/postgresql-backup.md#볼륨을-잃은-경우)는 state 사본으로 `terraform plan`만 확인했다. DB 호스트를 새로 만들 때 백업에서 볼륨을 복원하고 DB별 접속과 복원 시점을 확인한다 | [모든 서비스 DB를 되돌리는 절차 시험](incidents/2026-12-25-postgresql-full-restore-test.md) |

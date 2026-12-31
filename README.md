@@ -39,8 +39,8 @@ flowchart LR
 | 공개 웹과 API | `sqr.kr`, `domain-api.sqr.kr`, `potato-api-prod.sqr.kr`, `mllm.kr`은 Cloudflare DNS 전용 CNAME으로 각 [Bunny Pull Zone](networking/bunny/application.yaml)에 연결한다. 루트 도메인에는 CNAME 평탄화를 쓴다 |
 | 운영 도구 | `argocd.sqr.kr`은 같은 LB를 가리키는 Cloudflare 프록시 A 레코드를 쓴다 |
 | [Bunny 원본](docs/runbooks/bunny-origin-nsg.md) | [NSG 4개](terraform/bunny.tf)로 Bunny IPv4만 허용한다. 원본 HTTPS 주소는 SSM에 저장한다. Bunny가 공개 호스트 이름으로 원본 인증서를 검증한다. [Envoy](networking/gateway/bunny-origin-auth.yaml)가 호스트별 `X-Origin-Verify`를 검증하고 제거한다 |
-| [Bunny 정책](charts/bunny/README.md) | Standard 네트워크, Shield Basic. 서비스별 IP당 10초에 100건을 초과하면 60초간 제한한다. Crossplane은 자동 생성된 Shield를 조회만 한다 |
-| [Bunny 공급자 설치](charts/bunny-platform/README.md) | Crossplane `v2.5.0`, Family와 CDN 공급자 `v1.1.1-square.1`. 리비전은 수동으로 활성화한다 |
+| [Bunny 정책](docs/runbooks/bunny.md#운영-상태-확인) | Standard 네트워크, Shield Basic. 서비스별 IP당 10초에 100건을 초과하면 60초간 제한한다. Crossplane은 자동 생성된 Shield를 조회만 한다 |
+| [Bunny 공급자 설치](docs/runbooks/bunny-provider.md) | Crossplane `v2.5.0`, Family와 CDN 공급자 `v1.1.1-square.1`. 리비전은 수동으로 활성화한다 |
 | 모니터링 | Datadog `us5.datadoghq.com`. 클러스터 Agent(APM, 컨테이너 로그, OTEL)와 DB 호스트 Agent(호스트 지표, PostgreSQL DBM) |
 | 원격 DB 관리 | Tailscale subnet router `10.20.0.0/16` |
 | 이 저장소의 GitHub Actions | [워크플로](.github/workflows)는 GitHub 호스팅 Ubuntu 러너를 사용한다. 저장소에 직접 등록한 자체 호스팅 러너는 없다 |
