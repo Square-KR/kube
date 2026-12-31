@@ -8,7 +8,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
     {{- if eq .kind "Shield" }}
-    crossplane.io/external-name: {{ required "Shield requires pullzoneId" .pullzoneId | int64 | quote }}
+    crossplane.io/external-name: {{ .pullzoneId | quote }}
     {{- end }}
 spec:
   {{- if eq .kind "Shield" }}

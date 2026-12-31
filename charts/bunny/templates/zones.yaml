@@ -1,7 +1,13 @@
 {{- $hosts := dict -}}
+{{- $ids := dict -}}
 {{- $callbacks := dict "domain-backend" "/auth/oauth/google/callback" "honami" "/api/auth/callback/google" -}}
 {{- range $project, $options := .Values.zones }}
 {{- if not (regexMatch "^[a-z0-9][a-z0-9-]{0,40}[a-z0-9]$" $project) }}{{ fail "invalid project name" }}{{ end }}
+{{- $id := toJson $options.pullzoneId }}
+{{- if or (not (regexMatch "^[1-9][0-9]*$" $id)) (hasKey $ids $id) }}
+  {{- fail (printf "%s: pullzoneId must be a unique positive integer" $project) }}
+{{- end }}
+{{- $_ := set $ids $id true }}
 {{- $app := fromYaml (required (printf "missing project %s" $project) (get $.Values.projects $project)) }}
 {{- $profile := required "missing Bunny profile" $app.bunny.profile }}
 {{- if not (has $profile (list "web" "api")) }}
@@ -73,7 +79,7 @@ spec:
     cacheVary: [querystring]
     sortQuerystring: false
     requestCoalescingEnabled: false
-{{ include "bunny.resource" (merge (dict "kind" "Shield" "name" $zone "pullzoneId" $options.pullzoneId) $ctx) }}
+{{ include "bunny.resource" (merge (dict "kind" "Shield" "name" $zone "pullzoneId" $id) $ctx) }}
     tier: Basic
     waf:
       enabled: true

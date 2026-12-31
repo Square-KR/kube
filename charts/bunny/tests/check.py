@@ -14,51 +14,75 @@ def yq(expression, *paths, data=None):
 
 
 helm = yq(".spec.source.helm", APP)
+zones = helm["valuesObject"]["zones"]
+assert zones, "expected at least one Bunny zone"
+ids = [zone["pullzoneId"] for zone in zones.values()]
+assert all(type(value) is int and value > 0 for value in ids) and len(set(ids)) == len(ids), "invalid pullzoneId"
+callbacks = {"domain-backend": "/auth/oauth/google/callback", "honami": "/api/auth/callback/google"}
+projects = {}
 command = ["helm", "template", "bunny", CHART, "-n", "bunny", "-f", "-"]
 for item in helm["fileParameters"]:
-    command.extend(["--set-file", f'{item["name"]}={CHART / item["path"]}'])
-
-
-def render(stage=None):
-    zones = helm["valuesObject"]["zones"]
-    values = helm["valuesObject"] if stage is None else {
-        "zones": {project: {**options, "hostnameStage": stage} for project, options in zones.items()}
-    }
-    output = subprocess.check_output(command, input=json.dumps(values).encode())
-    objects = yq("[.]", data=output)
-    for obj in objects:
-        if obj["kind"] == "Shield":
-            project = obj["metadata"]["name"].removeprefix("squarekr-")
-            assert obj["metadata"]["annotations"]["crossplane.io/external-name"] == str(zones[project]["pullzoneId"])
-            assert obj["spec"]["managementPolicies"] == ["Observe"]
-    return {(obj["kind"], obj["metadata"]["name"]): obj["spec"] for obj in objects}
-
-
-callbacks = {"domain-backend": "/auth/oauth/google/callback", "honami": "/api/auth/callback/google"}
-current = render()
-exceptions = {
-    name: spec["forProvider"] for (kind, name), spec in current.items()
-    if kind == "Edgerule" and any(action["type"] == "DisableWAF" for action in spec["forProvider"]["actions"])
-}
-assert set(exceptions) == {f"squarekr-{project}-google-callback" for project in callbacks}
-resources = render("off")
-assert len(helm["valuesObject"]["zones"]) == 4
-assert not any(kind == "Hostname" for kind, _ in resources)
-stages = {stage: render(stage) for stage in ("attach", "managed")}
-for item in helm["fileParameters"]:
     project = item["name"].removeprefix("projects.")
-    zone = f"squarekr-{project}"
-    host = yq(".route.hostnames[0]", CHART / item["path"])
-    if project in callbacks:
+    assert item["name"] == f"projects.{project}" and project not in projects
+    assert item["path"] == f"../../projects/{project}/prod/values.yaml"
+    projects[project] = yq(".", CHART / item["path"])
+    command.extend(["--set-file", f'{item["name"]}={CHART / item["path"]}'])
+assert projects.keys() == zones.keys()
+
+
+def check_callbacks(resources):
+    exceptions = {
+        name: spec["forProvider"] for (kind, name), spec in resources.items()
+        if kind == "Edgerule" and any(action["type"] == "DisableWAF" for action in spec["forProvider"]["actions"])
+    }
+    expected = projects.keys() & callbacks.keys()
+    assert set(exceptions) == {f"squarekr-{project}-google-callback" for project in expected}
+    for project in expected:
+        zone = f"squarekr-{project}"
+        host = projects[project]["route"]["hostnames"][0]
         callback = exceptions[zone + "-google-callback"]
         assert callback["pullzoneRef"] == {"name": zone}
-        assert callback["enabled"] and callback["matchType"] == "MatchAll"
+        assert callback["enabled"] is True and callback["matchType"] == "MatchAll"
         assert callback["actions"] == [{"type": "DisableWAF"}]
         assert callback["triggers"] == [
             {"type": "Url", "matchType": "MatchAny", "patterns": [f"https://{host}{callbacks[project]}"]},
             {"type": "RequestMethod", "matchType": "MatchAny", "patterns": ["GET"]},
         ]
-    stage = helm["valuesObject"]["zones"][project]["hostnameStage"]
+
+
+def render(stage=None):
+    values = helm["valuesObject"] if stage is None else {
+        "zones": {project: {**options, "hostnameStage": stage} for project, options in zones.items()}
+    }
+    output = subprocess.check_output(command, input=json.dumps(values).encode())
+    resources = {}
+    for obj in yq("[.]", data=output):
+        kind, name = obj["kind"], obj["metadata"]["name"]
+        assert (kind, name) not in resources, (kind, name)
+        resources[kind, name] = obj["spec"]
+        provider = obj["spec"].get("forProvider", {})
+        if kind == "Pullzone":
+            assert provider["name"] == name
+        elif kind in ("Shield", "RatelimitRule", "Hostname"):
+            assert provider["pullzoneRef"] == {"name": name}
+        if kind == "Shield":
+            project = name.removeprefix("squarekr-")
+            assert obj["metadata"]["annotations"]["crossplane.io/external-name"] == str(zones[project]["pullzoneId"])
+            assert obj["spec"]["managementPolicies"] == ["Observe"]
+    for kind in ("Pullzone", "Shield", "RatelimitRule"):
+        assert {name for k, name in resources if k == kind} == {f"squarekr-{project}" for project in zones}
+    check_callbacks(resources)
+    return resources
+
+
+current = render()
+resources = render("off")
+assert not any(kind == "Hostname" for kind, _ in resources)
+stages = {stage: render(stage) for stage in ("attach", "managed")}
+for project, app in projects.items():
+    zone = f"squarekr-{project}"
+    host = app["route"]["hostnames"][0]
+    stage = zones[project]["hostnameStage"]
     expected = None if stage == "off" else stages[stage]["Hostname", zone]
     assert current.get(("Hostname", zone)) == expected
     template = resources["ExternalSecret", zone + "-origin"]["target"]["template"]
@@ -87,7 +111,7 @@ for item in helm["fileParameters"]:
         assert headers["actions"][0]["parameter2SecretRef"] == {"name": zone + "-origin", "key": "verify"}
     cache = resources["Edgerule", zone + "-cache"]["forProvider"]
     assert cache["actions"] == [{"type": "OverrideCacheTime", "parameter1": "0"}]
-    if yq(".bunny.profile", CHART / item["path"]) == "web":
+    if app["bunny"]["profile"] == "web":
         triggers = cache["triggers"]
         assert cache["matchType"] == "MatchAny" and triggers[0]["matchType"] == "MatchNone"
         assert triggers[0]["patterns"] == [f"https://{host}/_next/static/*"]

@@ -128,6 +128,6 @@ params = helm.get("fileParameters", [])
 require(sorted((p.get("name", ""), p.get("path", "")) for p in params) ==
         sorted((f"projects.{service}", path) for service, path in expected.items()),
         "networking/bunny/application.yaml: fileParameters must match prod Bunny projects")
-require(set(helm["valuesObject"]["zones"]) == set(expected), "Bunny zones must match prod Bunny projects")
+require(expected and set(helm["valuesObject"]["zones"]) == set(expected), "Bunny zones must match prod Bunny projects")
 require(len(bunny) == len(hosts) and set(bunny.values()) == hosts,
         "expected one exact Bunny listener per public host")
