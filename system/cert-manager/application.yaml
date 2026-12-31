@@ -22,6 +22,20 @@ spec:
             enabled: true
           extraArgs:
             - --enable-gateway-api=true
+          resources:
+            requests:
+              cpu: 2m
+              memory: 96Mi
+          cainjector:
+            resources:
+              requests:
+                cpu: 2m
+                memory: 144Mi
+          webhook:
+            resources:
+              requests:
+                cpu: 2m
+                memory: 48Mi
 
     - repoURL: https://github.com/Square-KR/kube
       targetRevision: HEAD
