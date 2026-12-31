@@ -289,7 +289,7 @@ GitOps 부트스트랩을 마치고 `datadog` 네임스페이스의 `datadog-sec
 kubectl -n datadog get secret datadog-secret -o jsonpath='{.data.api-key}' | base64 -d \
   | ssh -i ~/.ssh/squarek8s ubuntu@$(cd terraform && terraform output -raw bastion_public_ip) '
       IFS= read -r DD_API_KEY || true
-      export DD_API_KEY DD_SITE=us5.datadoghq.com DD_HOSTNAME=squarek8s-postgresql DD_HOST_TAGS="env:dev,service:postgresql"
+      export DD_API_KEY DD_SITE=us5.datadoghq.com DD_HOSTNAME=squarek8s-postgresql DD_HOST_TAGS="env:prod,service:postgresql"
       curl -fsSL https://install.datadoghq.com/scripts/install_script_agent7.sh -o /tmp/dd-install.sh
       sudo -E bash /tmp/dd-install.sh && rm -f /tmp/dd-install.sh'
 ```
