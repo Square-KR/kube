@@ -123,9 +123,10 @@ expect "$reloader" '.spec.source.helm.valuesObject.reloader.reloadStrategy' anno
 envoy=networking/gateway/envoy.yaml
 proxy='select(.kind == "EnvoyProxy") | .spec.provider.kubernetes'
 expect "$envoy" "$proxy.envoyService.type" ClusterIP "Only envoy-bunny may provision the public Envoy load balancer"
-expect "$envoy" "$proxy.envoyService.annotations[\"oci.oraclecloud.com/security-rule-management-mode\"]" None \
-  "envoyService annotation oci.oraclecloud.com/security-rule-management-mode must be \"None\""
-expect "$envoy" "$proxy.envoyService.externalTrafficPolicy" Local "envoyService.externalTrafficPolicy must be Local"
+expect "$envoy" "$proxy.envoyService | has(\"externalTrafficPolicy\")" false "ClusterIP must omit externalTrafficPolicy"
+lb_annotations='^(oci[.]oraclecloud[.]com/|service[.]beta[.]kubernetes[.]io/oci-load-balancer-)'
+expect "$envoy" "$proxy.envoyService.annotations // {} | keys | any_c(test(\"$lb_annotations\"))" false \
+  "ClusterIP must omit OCI load balancer annotations"
 expect "$envoy" "$proxy.envoyPDB.minAvailable >= 1" true "envoyPDB.minAvailable must be at least 1"
 expect "$envoy" "$proxy | .envoyDeployment.pod.topologySpreadConstraints | map(select(.topologyKey == \"kubernetes.io/hostname\" and .whenUnsatisfiable == \"DoNotSchedule\")) | length > 0" true \
   "envoyDeployment needs a kubernetes.io/hostname topologySpreadConstraint with DoNotSchedule"
@@ -139,12 +140,16 @@ expect "$bunny_lb" '.metadata.labels."app.kubernetes.io/managed-by" != "envoy-ga
 expect "$bunny_lb" '.spec.externalTrafficPolicy' Local "Bunny LB externalTrafficPolicy must be Local"
 expect "$bunny_lb" '.spec.ports | sort_by(.port) | map([.port, .targetPort, .protocol // "TCP"]) | to_json(0)' \
   '[[80,10080,"TCP"],[443,10443,"TCP"],[9443,9443,"TCP"]]' "Bunny LB must expose only Cloudflare and Bunny ports"
-nsgs='."oci.oraclecloud.com/oci-network-security-groups" | split(",")'
-cloudflare_nsg="$(yq "$proxy.envoyService.annotations | $nsgs | .[0]" "$envoy")"
-expect "$bunny_lb" ".metadata.annotations | $nsgs | .[0]" "$cloudflare_nsg" "Bunny LB must retain the Cloudflare NSG"
-expect "$envoy" "$proxy.envoyService.annotations | $nsgs | length" 1 "EnvoyProxy must retain only the Cloudflare NSG"
-expect "$bunny_lb" ".metadata.annotations | $nsgs | length" 5 "Bunny LB needs five NSGs"
-expect "$bunny_lb" ".metadata.annotations | $nsgs | unique | length" 5 "Bunny LB needs distinct NSGs"
+nsg_annotation='.metadata.annotations."oci.oraclecloud.com/oci-network-security-groups"'
+nsgs="$nsg_annotation | split(\",\")"
+expect "$bunny_lb" "$nsgs | length" 5 "Bunny LB needs five NSGs"
+expect "$bunny_lb" "$nsgs | unique | length" 5 "Bunny LB needs distinct NSGs"
+expect "$bunny_lb" "$nsgs | all_c(test(\"^ocid1[.]networksecuritygroup[.]oc1[.]ap-seoul-1[.][a-z0-9]+$\"))" true \
+  "Bunny LB needs valid OCI NSG IDs"
+# CI에서는 Terraform state를 읽지 못하므로 원본 대역 갱신 시 출력값과 순서까지 대조한다.
+if [[ -n ${BUNNY_LB_NSG_IDS+x} ]]; then
+  expect "$bunny_lb" "$nsg_annotation == strenv(BUNNY_LB_NSG_IDS)" true "Bunny LB NSGs must match Terraform in order"
+fi
 
 datadog=observability/datadog/datadog-agent.yaml
 expect "$datadog" 'select(.kind == "DatadogAgent") | .spec.override.nodeAgent.securityContext.seLinuxOptions.type' spc_t \
