@@ -31,3 +31,4 @@ route:
 
 bunny:
   profile: api
+  googleOAuthCallbackPath: /auth/oauth/google/callback
