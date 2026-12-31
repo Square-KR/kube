@@ -5,6 +5,7 @@ healthCheck:
 image:
   version: "18cf9796"
 resources:
+  cpu: "70m"
   memory: "1Gi"
 env:
   - name: SPRING_PROFILES_ACTIVE
