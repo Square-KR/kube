@@ -19,3 +19,15 @@ dex:
 
 notifications:
   enabled: false
+
+applicationSet:
+  resources:
+    requests:
+      cpu: 2m
+      memory: 96Mi
+
+server:
+  resources:
+    requests:
+      cpu: 2m
+      memory: 96Mi
