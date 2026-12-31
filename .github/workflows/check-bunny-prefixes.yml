@@ -1,0 +1,57 @@
+name: check-bunny-prefixes
+
+on:
+  schedule:
+    - cron: "23 21 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: check-bunny-prefixes
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Compare Bunny IPv4 prefixes
+        id: check
+        shell: bash
+        run: |
+          result="$(python3 scripts/bunny-prefixes.py --check)"
+          jq -r '.report' <<< "$result" >> "$GITHUB_STEP_SUMMARY"
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+
+      - name: Report drift or rule limit violations
+        if: fromJSON(steps.check.outputs.result).alert
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPORT: ${{ fromJSON(steps.check.outputs.result).report }}
+        run: |
+          marker='<!-- square-kr:bunny-origin-ipv4 -->'
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/main/docs/runbooks/bunny-origin-nsg.md"
+          body="$(printf '%s\n\n%s\n\n[원본 접근 대역 갱신](%s)' "$marker" "$REPORT" "$url")"
+          endpoint="repos/$GITHUB_REPOSITORY/issues"
+          issue="$(gh api --paginate --slurp "$endpoint?state=open&per_page=100" |
+            jq -ce --arg marker "$marker" '
+              if type != "array" or length == 0 or any(.[]; type != "array")
+                or any(.[][]; (.number | type) != "number" or (.user.login | type) != "string" or .state != "open")
+              then error("Invalid issue list") else . end |
+              [.[][] | select(.pull_request == null and .state == "open" and .user.login == "github-actions[bot]"
+                and ((.body // "") | startswith($marker)))] | first // {}')"
+          number="$(jq -r '.number // empty' <<< "$issue")"
+          if [[ -z "$number" ]]; then
+            gh api --silent --method POST "$endpoint" -f title="Bunny 원본 IPv4 대역 점검" -f body="$body"
+          elif ! jq -e --arg body "$body" '.body == $body' <<< "$issue" >/dev/null; then
+            gh api --silent --method PATCH "$endpoint/$number" -f body="$body"
+          fi
