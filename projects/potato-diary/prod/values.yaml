@@ -1,6 +1,7 @@
 image:
   version: "1d2495d8"
 resources:
+  cpu: "70m"
   memory: "512Mi"
 env:
   # DB는 hostssl 접속만 받고 인증서가 자체 서명이다. 암호화는 하고 인증서 검증은 하지 않는다.
