@@ -163,12 +163,6 @@ resource "oci_core_security_list" "public" {
       }
     }
   }
-
-  # Envoy Service를 security-rule-management-mode None으로 바꾸기 전에 OCI Cloud Controller가 추가한 NodePort 규칙이 남아 있다.
-  # VCN 전체 허용 규칙과 겹쳐 영향은 없으며, 정리할 때까지 Terraform이 이 차이를 되돌리지 않게 한다.
-  lifecycle {
-    ignore_changes = [egress_security_rules]
-  }
 }
 
 resource "oci_core_network_security_group" "envoy_lb" {
@@ -211,12 +205,6 @@ resource "oci_core_security_list" "workers" {
   ingress_security_rules {
     protocol = "all"
     source   = local.vcn_cidr
-  }
-
-  # Envoy Service를 security-rule-management-mode None으로 바꾸기 전에 OCI Cloud Controller가 추가한 NodePort 규칙이 남아 있다.
-  # VCN 전체 허용 규칙과 겹쳐 영향은 없으며, 정리할 때까지 Terraform이 이 차이를 되돌리지 않게 한다.
-  lifecycle {
-    ignore_changes = [ingress_security_rules]
   }
 }
 
