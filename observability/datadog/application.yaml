@@ -15,6 +15,12 @@ spec:
     - chart: datadog-operator
       repoURL: https://helm.datadoghq.com
       targetRevision: 2.32.0
+      helm:
+        valuesObject:
+          resources:
+            requests:
+              cpu: 4m
+              memory: 256Mi
 
     - repoURL: https://github.com/Square-KR/kube
       targetRevision: HEAD
