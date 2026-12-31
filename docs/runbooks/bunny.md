@@ -19,10 +19,11 @@
 1. [Bunny Application](../../networking/bunny/application.yaml)의 `spec.source.helm.valuesObject.zones`에서 대상 서비스의 `hostnameStage`가 `managed`인지 확인한다. `pullzoneId`를 Bunny에서 조회한 해당 서비스의 Pull Zone ID와 대조한다. 이 값은 `Shield`의 `crossplane.io/external-name`이다.
 2. `ExternalSecret`의 `Ready`를 확인한다. Crossplane이 `pullzoneRef`를 해석한 뒤 `Pullzone`, `Edgerule`, `Shield`, `RatelimitRule`, `Hostname`의 `Ready`와 `Synced`가 모두 `True`인지 확인한다. 공개 HTTPS 응답과 HTTP 리디렉션을 확인한다.
 3. 해당 Pull Zone에 조회 권한이 있는 범위 제한 API 키로 Bunny에서 `Basic` 요금제와 WAF 설정을 직접 확인한다. Crossplane은 Bunny가 자동 생성한 `Shield`를 조회만 한다. WAF의 활성화 여부와 `mode`, `logHeaders`를 [차트](../../charts/bunny/templates/zones.yaml)와 대조한다.
-4. WAF 규칙 `930120`이 정상 Google OAuth 콜백을 차단해 다음 두 경로의 HTTPS `GET` 요청만 WAF 검사에서 제외한다. 서비스별 [공개 호스트](../../README.md#현재-구성)와 경로, 메서드가 모두 일치할 때만 `DisableWAF`를 적용하는지 확인한다.
-   - `domain-backend`의 `GET /auth/oauth/google/callback`
-   - `honami`의 `GET /api/auth/callback/google`
-5. WAF 예외는 요청 제한을 해제하지 않는다. [Pull Zone별 IP 요청 한도](../../README.md#현재-구성)는 `RatelimitRule`에서 확인한다. 앱 자체의 요청 제한은 각 서비스에서 별도로 확인한다.
+4. WAF 규칙 `930120`이 정상 Google OAuth 콜백을 차단해 다음 두 경로의 HTTPS `GET` 요청만 WAF 검사에서 제외한다. Bunny에서 서비스별 [공개 호스트](../../README.md#현재-구성)와 경로, 메서드가 모두 일치할 때만 `DisableWAF`를 적용하는지 확인한다.
+   - [`domain-backend`](../../projects/domain-backend/prod/values.yaml)의 `GET /auth/oauth/google/callback`
+   - [`honami`](../../projects/honami/prod/values.yaml)의 `GET /api/auth/callback/google`
+5. 각 서비스의 `bunny.googleOAuthCallbackPath`를 위 경로와 대조한다. [CI 검사](../../charts/bunny/tests/check.py)는 서비스 설정과 별도로 승인 목록을 두고 렌더링한 WAF 예외의 서비스, 호스트, 경로와 메서드를 검증한다.
+6. WAF 예외는 요청 제한을 해제하지 않는다. [Pull Zone별 IP 요청 한도](../../README.md#현재-구성)는 `RatelimitRule`에서 확인한다. 앱 자체의 요청 제한은 각 서비스에서 별도로 확인한다.
 
 ### 원본 준비
 

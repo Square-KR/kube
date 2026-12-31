@@ -1,6 +1,5 @@
 {{- $hosts := dict -}}
 {{- $ids := dict -}}
-{{- $callbacks := dict "domain-backend" "/auth/oauth/google/callback" "honami" "/api/auth/callback/google" -}}
 {{- range $project, $options := .Values.zones }}
 {{- if not (regexMatch "^[a-z0-9][a-z0-9-]{0,40}[a-z0-9]$" $project) }}{{ fail "invalid project name" }}{{ end }}
 {{- $id := toJson $options.pullzoneId }}
@@ -171,7 +170,11 @@ spec:
       - type: Url
         matchType: MatchAny
         patterns: ["https://{{ $host }}/*"]
-{{- with get $callbacks $project }}
+{{- if hasKey $app.bunny "googleOAuthCallbackPath" }}
+{{- $callback := $app.bunny.googleOAuthCallbackPath }}
+{{- if or (not (kindIs "string" $callback)) (not (regexMatch "^(/[A-Za-z0-9_-]+)+$" $callback)) }}
+  {{- fail (printf "%s: googleOAuthCallbackPath must be an exact path" $project) }}
+{{- end }}
 {{ include "bunny.resource" (merge (dict "kind" "Edgerule" "name" (printf "%s-google-callback" $zone)) $ctx) }}
     # WAF 규칙 930120이 정상 Google OAuth 콜백을 차단하므로 해당 경로의 GET 요청만 제외한다.
     enabled: true
@@ -183,7 +186,7 @@ spec:
     triggers:
       - type: Url
         matchType: MatchAny
-        patterns: ["https://{{ $host }}{{ . }}"]
+        patterns: ["https://{{ $host }}{{ $callback }}"]
       - type: RequestMethod
         matchType: MatchAny
         patterns: [GET]
