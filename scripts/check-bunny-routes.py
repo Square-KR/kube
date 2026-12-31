@@ -37,7 +37,7 @@ bunny = {name: item["hostname"] for name, item in listeners.items() if item["por
 ignored = gateway["metadata"]["annotations"].get("cert-manager.io/ignore-tls-listeners", "")
 require(set(ignored.split(",")) == set(bunny), "exclude only Bunny listeners from certificate issuance")
 
-resources = documents("networking/gateway/bunny.yaml")
+resources = documents("networking/gateway/bunny-origin-auth.yaml")
 secrets = {item["spec"].get("target", {}).get("name"): item["spec"] for item in resources
            if item["kind"] == "ExternalSecret" and item["metadata"]["namespace"] == "infra"}
 policies = {}
