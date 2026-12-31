@@ -43,8 +43,8 @@ flowchart LR
 | [Bunny 공급자 설치](charts/bunny-platform/README.md) | Crossplane `v2.5.0`, Family와 CDN 공급자 `v1.1.1-square.1`. 리비전은 수동으로 활성화한다 |
 | 모니터링 | Datadog `us5.datadoghq.com`. 클러스터 Agent(APM, 컨테이너 로그, OTEL)와 DB 호스트 Agent(호스트 지표, PostgreSQL DBM) |
 | 원격 DB 관리 | Tailscale subnet router `10.20.0.0/16` |
-| GitHub Actions 검사 | HNU 리눅스 서버의 러너 1개. `square-ci` 라벨, `github-runner` 계정 |
-| GitHub Actions 배포 | 같은 서버의 전용 러너 1개. `square-deploy` 그룹, `github-deploy` 계정. 검사 계정과 Rootless Docker 소켓을 분리한다 |
+| 이 저장소의 GitHub Actions | [워크플로](.github/workflows)는 GitHub 호스팅 Ubuntu 러너를 사용한다. 저장소에 직접 등록한 자체 호스팅 러너는 없다 |
+| 조직의 Linux 러너 | 서비스 저장소의 검사에는 `square-ci` 라벨을, 배포에는 `square-deploy` 그룹을 사용한다. 러너 수는 조직 설정에서 확인한다 |
 | 배포 그룹 허용 범위 | `domain-backend`의 `main`에 있는 `deploy.yml`, `domain-frontend`의 `main`에 있는 `verify.yml` |
 | Terraform state | OCI Object Storage 원격 backend |
 | 서비스 | `projects/*/*/values.yaml` 파일마다 Application `{service}-{env}`가 하나씩 있다 |
