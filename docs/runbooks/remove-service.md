@@ -19,7 +19,7 @@
 공개 호스트가 없으면 [배포 정의 삭제](#1-배포-정의-삭제)부터 수행한다.
 
 1. [Bunny Application](../../networking/bunny/application.yaml)에서 서비스의 Pull Zone과 호스트를 확인한다. Cloudflare에서 기존 CNAME의 대상과 프록시 상태, TTL을 기록한다. 루트 도메인은 CNAME 평탄화로 반환되는 A와 AAAA의 TTL도 기록한다. 다른 서비스가 사용하는 원본 주소와 인증서는 유지한다.
-2. [Bunny 검사](../../charts/bunny/tests/check.py)와 [라우트 검사](../../scripts/check-bunny.py)의 입력을 확인한다. 대상 프로젝트나 호스트를 검사에 사용하면 같은 PR에서 검사 범위를 유지하도록 입력을 조정한다.
+2. [Bunny 검사](../../charts/bunny/tests/check.py)와 [라우트 검사](../../scripts/check-bunny-routes.py)의 입력을 확인한다. 대상 프로젝트나 호스트를 검사에 사용하면 같은 PR에서 검사 범위를 유지하도록 입력을 조정한다.
 
 ### 1. 배포 정의 삭제
 
@@ -29,7 +29,7 @@
 
 #### Bunny를 쓰는 서비스
 
-1. 같은 PR에서 [Bunny Application](../../networking/bunny/application.yaml)의 `fileParameters`와 `zones`에서 해당 서비스만 제거한다. [Gateway](../../networking/gateway/gateway.yaml)의 9443 리스너와 `cert-manager.io/ignore-tls-listeners`에서 해당 리스너만 지운다. [원본 인증 정책](../../networking/gateway/bunny.yaml)과 `ExternalSecret`도 해당 서비스만 제거한다.
+1. 같은 PR에서 [Bunny Application](../../networking/bunny/application.yaml)의 `fileParameters`와 `zones`에서 해당 서비스만 제거한다. [Gateway](../../networking/gateway/gateway.yaml)의 9443 리스너와 `cert-manager.io/ignore-tls-listeners`에서 해당 리스너만 지운다. [원본 인증 정책](../../networking/gateway/bunny-origin-auth.yaml)과 `ExternalSecret`도 해당 서비스만 제거한다.
 2. [현재 구성](../../README.md#현재-구성)에서 해당 호스트를 제거한다.
 3. [저장소 검사](../../AGENTS.md)를 통과한 뒤 Cloudflare에서 대상 CNAME을 지우면 와일드카드가 대신 응답할지 확인한다. 일치하는 와일드카드가 있거나 영향을 판단할 수 없으면 DNS 변경 전에 중단한다.
 4. 이 단계부터 공개 요청이 중단된다. 대상의 DNS 전용 CNAME만 지운다. MX와 TXT, 다른 호스트의 레코드는 유지한다.

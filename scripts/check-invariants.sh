@@ -114,7 +114,7 @@ for values_file in projects/*/*/values.yaml; do
   done < <(yq -N 'select(.kind == "HTTPRoute") | .spec.parentRefs[0].sectionName + "\t" + (.spec.hostnames | join(" "))' "$rendered")
 done
 
-python3 scripts/check-bunny.py "$work" || fail bunny "origin or project configuration mismatch"
+python3 scripts/check-bunny-routes.py "$work" || fail bunny "origin or project configuration mismatch"
 
 reloader=system/reloader/application.yaml
 expect "$reloader" '.spec.source.helm.valuesObject.reloader.syncAfterRestart' false "reloader.syncAfterRestart must be false"
@@ -131,24 +131,24 @@ expect "$envoy" "$proxy.envoyPDB.minAvailable >= 1" true "envoyPDB.minAvailable 
 expect "$envoy" "$proxy | .envoyDeployment.pod.topologySpreadConstraints | map(select(.topologyKey == \"kubernetes.io/hostname\" and .whenUnsatisfiable == \"DoNotSchedule\")) | length > 0" true \
   "envoyDeployment needs a kubernetes.io/hostname topologySpreadConstraint with DoNotSchedule"
 
-bunny_lb=networking/gateway/envoy-bunny.yaml
-expect "$bunny_lb" '.metadata.annotations."oci.oraclecloud.com/security-rule-management-mode"' None \
-  "Bunny LB must not manage security rules"
-expect "$bunny_lb" '.spec.type' LoadBalancer "Bunny LB must be a LoadBalancer"
-expect "$bunny_lb" '.metadata.labels."app.kubernetes.io/managed-by" != "envoy-gateway"' true \
-  "Envoy Gateway must not manage the Bunny Service"
-expect "$bunny_lb" '.spec.externalTrafficPolicy' Local "Bunny LB externalTrafficPolicy must be Local"
-expect "$bunny_lb" '.spec.ports | sort_by(.port) | map([.port, .targetPort, .protocol // "TCP"]) | to_json(0)' \
-  '[[80,10080,"TCP"],[443,10443,"TCP"],[9443,9443,"TCP"]]' "Bunny LB must expose only Cloudflare and Bunny ports"
+envoy_lb=networking/gateway/envoy-lb.yaml
+expect "$envoy_lb" '.metadata.annotations."oci.oraclecloud.com/security-rule-management-mode"' None \
+  "Envoy LB must not manage security rules"
+expect "$envoy_lb" '.spec.type' LoadBalancer "Envoy LB must be a LoadBalancer"
+expect "$envoy_lb" '.metadata.labels."app.kubernetes.io/managed-by" != "envoy-gateway"' true \
+  "Envoy Gateway must not manage the public Envoy Service"
+expect "$envoy_lb" '.spec.externalTrafficPolicy' Local "Envoy LB externalTrafficPolicy must be Local"
+expect "$envoy_lb" '.spec.ports | sort_by(.port) | map([.port, .targetPort, .protocol // "TCP"]) | to_json(0)' \
+  '[[80,10080,"TCP"],[443,10443,"TCP"],[9443,9443,"TCP"]]' "Envoy LB must expose only Cloudflare and Bunny ports"
 nsg_annotation='.metadata.annotations."oci.oraclecloud.com/oci-network-security-groups"'
 nsgs="$nsg_annotation | split(\",\")"
-expect "$bunny_lb" "$nsgs | length" 5 "Bunny LB needs five NSGs"
-expect "$bunny_lb" "$nsgs | unique | length" 5 "Bunny LB needs distinct NSGs"
-expect "$bunny_lb" "$nsgs | all_c(test(\"^ocid1[.]networksecuritygroup[.]oc1[.]ap-seoul-1[.][a-z0-9]+$\"))" true \
-  "Bunny LB needs valid OCI NSG IDs"
+expect "$envoy_lb" "$nsgs | length" 5 "Envoy LB needs five NSGs"
+expect "$envoy_lb" "$nsgs | unique | length" 5 "Envoy LB needs distinct NSGs"
+expect "$envoy_lb" "$nsgs | all_c(test(\"^ocid1[.]networksecuritygroup[.]oc1[.]ap-seoul-1[.][a-z0-9]+$\"))" true \
+  "Envoy LB needs valid OCI NSG IDs"
 # CI에서는 Terraform state를 읽지 못하므로 원본 대역 갱신 시 출력값과 순서까지 대조한다.
 if [[ -n ${BUNNY_LB_NSG_IDS+x} ]]; then
-  expect "$bunny_lb" "$nsg_annotation == strenv(BUNNY_LB_NSG_IDS)" true "Bunny LB NSGs must match Terraform in order"
+  expect "$envoy_lb" "$nsg_annotation == strenv(BUNNY_LB_NSG_IDS)" true "Envoy LB NSGs must match Terraform in order"
 fi
 
 datadog=observability/datadog/datadog-agent.yaml
